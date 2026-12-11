@@ -25,7 +25,7 @@
       <header class="topbar"><div class="mobile-brand">closet<span>.ai</span></div><div class="topbar-right"><span class="weather-pill">☀　東京　22°</span><button class="profile-button" aria-label="プロフィール">Y</button></div></header>
 
       <section class="view active" id="view-closet">
-        <div class="page-heading"><div><p class="eyebrow">YOUR DIGITAL WARDROBE</p><h1>My Closet<span class="count" id="item-count">0 ITEMS</span></h1><p class="subheading">お気に入りの服を、ひとつのクローゼットに。</p></div><div class="heading-actions"><button class="secondary-button" id="open-video-import">▣ 動画でまとめて登録</button><button class="primary-button" id="open-add">＋ アイテムを追加</button></div></div>
+        <div class="page-heading"><div><p class="eyebrow">YOUR DIGITAL WARDROBE</p><h1>My Closet<span class="count" id="item-count">0 ITEMS</span></h1><p class="subheading">お気に入りの服を、ひとつのクローゼットに。</p></div><button class="primary-button" id="open-add">＋ アイテムを追加</button></div>
         <div class="toolbar"><div class="filter-tabs" id="category-filters"><button class="filter active" data-category="すべて">すべて</button><button class="filter" data-category="トップス">トップス</button><button class="filter" data-category="ボトムス">ボトムス</button><button class="filter" data-category="ワンピース">ワンピース</button><button class="filter" data-category="アウター">アウター</button><button class="filter" data-category="シューズ">シューズ</button><button class="filter" data-category="バッグ">バッグ</button><button class="filter" data-category="小物">小物</button></div><input id="search-items" class="search-input" type="search" placeholder="⌕ アイテムを検索" /></div>
         <div class="closet-grid" id="closet-grid"></div>
         <div class="empty-state" id="closet-empty"><div class="empty-icon">＋</div><h3>クローゼットを作ろう</h3><p>いつも着ている服を登録すると、AIコーデ提案に使えるようになるよ。</p><button class="primary-button" id="empty-add">最初のアイテムを登録</button></div>
@@ -53,17 +53,6 @@
   <nav class="mobile-nav"><button class="active" data-view="closet">▦<small>Closet</small></button><button data-view="calendar">▦<small>Calendar</small></button><button data-view="look">✧<small>Outfit AI</small></button><button data-view="inspo">♡<small>Inspo</small></button></nav>
 
   <dialog id="add-dialog" class="modal"><form id="add-form"><div class="modal-head"><div><p class="eyebrow">ADD TO YOUR CLOSET</p><h2>アイテムを追加</h2></div><button type="button" class="close-button" id="close-add">×</button></div><label class="image-drop" for="item-image"><span class="image-drop-icon">＋</span><strong>写真を選択</strong><small>服の写真をアップロードしてね</small><img id="image-preview" alt="選択したアイテムのプレビュー" /></label><input id="item-image" type="file" accept="image/*" required hidden /><label>アイテム名<input id="item-name" type="text" placeholder="例：白のオーバーサイズシャツ" required /></label><label>カテゴリー<select id="item-category"><option>トップス</option><option>ボトムス</option><option>ワンピース</option><option>アウター</option><option>シューズ</option><option>バッグ</option><option>小物</option></select></label><label>カラー<input id="item-color" type="text" placeholder="例：ホワイト" /></label><button class="primary-button full-button" type="submit">クローゼットに追加</button></form></dialog>
-  <dialog id="video-dialog" class="modal video-modal">
-    <div class="modal-head"><div><p class="eyebrow">BULK WARDROBE SCAN</p><h2>動画から服を取り込む</h2></div><button type="button" class="close-button" id="close-video">×</button></div>
-    <p class="video-help">クローゼット全体をゆっくり撮影した動画を選ぶか、カメラで撮影してね。動画から一定間隔で画像を切り出し、服ごとに確認して登録できるよ。</p>
-    <div class="video-actions"><label class="secondary-button file-pick">動画を選択<input type="file" id="wardrobe-video" accept="video/*" hidden></label><button type="button" class="secondary-button" id="start-camera">カメラを起動</button><button type="button" class="secondary-button" id="capture-start" disabled>● 録画開始</button><button type="button" class="secondary-button" id="capture-stop" disabled>録画終了</button></div>
-    <video id="video-preview" controls playsinline></video>
-    <div class="video-actions"><label class="video-range-label">抽出間隔 <select id="frame-interval"><option value="0.8">0.8秒</option><option value="1.2" selected>1.2秒</option><option value="2">2秒</option><option value="3">3秒</option></select></label><button class="primary-button" id="extract-frames" disabled>動画から画像を抽出</button></div>
-    <p class="scan-status" id="scan-status" aria-live="polite">動画を選択すると、ここにプレビューが表示されるよ。</p>
-    <div class="frame-grid" id="frame-grid"></div>
-    <div class="scan-footer"><span id="selected-frame-count">0枚選択中</span><button class="primary-button" id="register-frames" disabled>選択した画像をクローゼットに登録</button></div>
-    <p class="ai-disclaimer">※この試作版は動画から画像を切り出すところまで実装。服の自動判定（トップス・色など）はAI API接続後に有効になるため、現段階では各画像の名前・カテゴリーを確認して登録する方式だよ。</p>
-  </dialog>
   <dialog id="day-dialog" class="modal"><form id="day-form"><div class="modal-head"><div><p class="eyebrow">YOUR STYLE PLAN</p><h2 id="selected-day-title">予定を追加</h2></div><button type="button" class="close-button" id="close-day">×</button></div><label>予定・メモ<input id="day-note" type="text" placeholder="例：友達とカフェ" /></label><label>今日のコーデ<select id="day-outfit"><option value="">コーデを選択（任意）</option></select></label><button class="primary-button full-button" type="submit">保存する</button></form></dialog>
   <script src="script.js"></script>
 </body>
