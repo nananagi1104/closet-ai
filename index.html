@@ -40,7 +40,38 @@
 
       <section class="view" id="view-look">
         <div class="page-heading"><div><p class="eyebrow">YOUR PERSONAL STYLIST</p><h1>Outfit AI</h1><p class="subheading">今日の気分や予定にぴったりのコーデを見つけよう。</p></div></div>
-        <div class="look-layout"><div class="look-controls"><h2>今日はどんな日？</h2><label>シーン<select id="occasion"><option>大学・通学</option><option>カフェ・お出かけ</option><option>デート</option><option>アルバイト</option><option>友達と遊ぶ</option><option>きれいめ・お仕事</option></select></label><label>気分<select id="mood"><option>おまかせ</option><option>カジュアル</option><option>きれいめ</option><option>ガーリー</option><option>大人っぽく</option><option>リラックス</option></select></label><label>天気<select id="weather"><option>晴れ</option><option>くもり</option><option>雨</option><option>寒い</option></select></label><button class="primary-button full-button" id="generate-outfit">✧ コーデを提案して</button><p class="hint">登録したアイテムから組み合わせを提案するよ。</p></div><div class="outfit-result" id="outfit-result"><div class="result-placeholder"><span>✧</span><h2>今日のあなたに似合うコーデ</h2><p>条件を選んで「コーデを提案して」を押してね。</p></div></div></div>
+        <div class="look-layout"><div class="look-controls"><h2>今日はどんな日？</h2><label>シーン<select id="occasion"><option>大学・通学</option><option>カフェ・お出かけ</option><option>デート</option><option>アルバイト</option><option>友達と遊ぶ</option><option>きれいめ・お仕事</option></select></label><label>気分<select id="mood"><option>おまかせ</option><option>カジュアル</option><option>きれいめ</option><option>ガーリー</option><option>大人っぽく</option><option>リラックス</option></select></label><label>天気<select id="weather"><option>晴れ</option><option>くもり</option><option>雨</option><option>寒い</option></select></label><button class="primary-button full-button" id="generate-outfit">✧ コーデを提案して</button><p class="hint">登録したアイテムから組み合わせを提案するよ。</p></div><div class="outfit-result" id="outfit-result"><aside class="dressup-stage" id="dressup-stage" style="padding:16px;border:1px solid #e5e2dc;border-radius:16px;background:#fff;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <p class="eyebrow" style="margin:0;">VIRTUAL DOLL</p>
+              <h2 style="margin:2px 0 0;font-size:16px;">着せ替えプレビュー</h2>
+            </div>
+            <button type="button" class="secondary-button" id="toggle-doll-style" style="padding:6px 10px;font-size:12px;">ドール切替</button>
+          </div>
+
+          <div id="doll-canvas" style="position:relative;width:100%;min-height:340px;border-radius:14px;background:linear-gradient(180deg,#faf8f5 0%,#f1eee8 100%);overflow:hidden;display:flex;align-items:center;justify-content:center;">
+            <svg id="base-doll-svg" viewBox="0 0 220 340" width="200" height="310" aria-label="着せ替えドール" style="opacity:0.9;">
+              <!-- 頭・首 -->
+              <circle cx="110" cy="54" r="24" fill="#ead8cb" />
+              <rect x="102" y="76" width="16" height="18" rx="6" fill="#e2cbb9" />
+              <!-- 胴体（トップス/ワンピ領域） -->
+              <path id="doll-torso" d="M76 96 Q110 88 144 96 L152 178 Q110 186 68 178 Z" fill="#dfd7ce" />
+              <!-- 腕 -->
+              <path d="M74 100 L48 168 L62 174 L84 116 Z" fill="#ead8cb" />
+              <path d="M146 100 L172 168 L158 174 L136 116 Z" fill="#ead8cb" />
+              <!-- 脚（ボトムス領域） -->
+              <path id="doll-legs-l" d="M76 178 L70 296 L94 296 L104 184 Z" fill="#d8cec3" />
+              <path id="doll-legs-r" d="M144 178 L150 296 L126 296 L116 184 Z" fill="#d8cec3" />
+              <!-- 足元（シューズ領域） -->
+              <ellipse cx="80" cy="304" rx="18" ry="8" fill="#c9bdb0" />
+              <ellipse cx="140" cy="304" rx="18" ry="8" fill="#c9bdb0" />
+            </svg>
+            <div id="doll-layers" style="position:absolute;inset:0;pointer-events:none;"></div>
+          </div>
+
+          <div id="doll-layer-toggles" style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;"></div>
+          <p class="hint" id="doll-hint" style="margin:0;">コーデを提案すると、選んだ服がドールにパッと着せられるよ。</p>
+        </aside><div class="result-placeholder"><span>✧</span><h2>今日のあなたに似合うコーデ</h2><p>条件を選んで「コーデを提案して」を押してね。</p></div></div></div>
       </section>
 
       <section class="view" id="view-inspo">

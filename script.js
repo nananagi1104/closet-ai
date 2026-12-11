@@ -270,6 +270,275 @@ function buildOutfitReasons(outfit, { mood, occasion, weather, tempC }) {
 
 let lastOutfitSignature = '';
 
+// --- Image Feature Extraction + Top-Bottom Setup Types + Smart Outfit AI ---
+const itemVisualCache = new Map();
+
+function rgbToHsl(r, g, b) {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r:
+        h = (g - b) / d + (g < b ? 6 : 0);
+        break;
+      case g:
+        h = (b - r) / d + 2;
+        break;
+      case b:
+        h = (r - g) / d + 4;
+        break;
+    }
+    h *= 60;
+  }
+  return { h, s, l };
+}
+
+function classifyColorFromHsl(h, s, l) {
+  if (l < 0.16) return 'ブラック';
+  if (l > 0.86 && s < 0.22) return 'ホワイト';
+  if (s < 0.16) return l > 0.52 ? 'ライトグレー' : 'グレー';
+  if (h >= 18 && h < 45 && l < 0.55) return 'ブラウン';
+  if (h >= 35 && h < 65 && l >= 0.55) return 'ベージュ';
+  if (h < 20 || h >= 340) return l > 0.72 ? 'ピンク' : 'レッド';
+  if (h >= 20 && h < 45) return 'オレンジ';
+  if (h >= 45 && h < 70) return 'イエロー';
+  if (h >= 70 && h < 165) return 'グリーン';
+  if (h >= 165 && h < 255) return 'ブルー';
+  return 'パープル';
+}
+
+function extractVisualFeaturesFromImageSrc(src) {
+  return new Promise((resolve) => {
+    const fallback = {
+      colorLabel: '',
+      brightness: 0.55,
+      saturation: 0.25,
+      vibeScores: { カジュアル: 0.6, きれいめ: 0.6, ガーリー: 0.5, 大人っぽく: 0.5, リラックス: 0.6 }
+    };
+    if (!src) return resolve(fallback);
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const size = 36;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+
+        let rSum = 0, gSum = 0, bSum = 0, count = 0;
+        let satSum = 0, brightSum = 0;
+        const colorBuckets = new Map();
+
+        for (let i = 0; i < data.length; i += 4) {
+          const a = data[i + 3];
+          if (a < 128) continue;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          if (r > 246 && g > 246 && b > 246) continue;
+
+          rSum += r;
+          gSum += g;
+          bSum += b;
+          const { h, s, l } = rgbToHsl(r, g, b);
+          satSum += s;
+          brightSum += l;
+          const cName = classifyColorFromHsl(h, s, l);
+          colorBuckets.set(cName, (colorBuckets.get(cName) || 0) + 1);
+          count++;
+        }
+
+        if (count === 0) return resolve(fallback);
+
+        const brightness = brightSum / count;
+        const saturation = satSum / count;
+        let topColor = '';
+        let topCount = 0;
+        for (const [k, v] of colorBuckets.entries()) {
+          if (v > topCount) {
+            topCount = v;
+            topColor = k;
+          }
+        }
+
+        const isDark = brightness < 0.35;
+        const isLight = brightness > 0.68;
+        const isMuted = saturation < 0.28;
+
+        const vibeScores = {
+          きれいめ: (isMuted ? 0.3 : 0.05) + (brightness >= 0.35 && brightness <= 0.8 ? 0.25 : 0.1) + 0.45,
+          大人っぽく: (isDark ? 0.35 : 0.05) + (isMuted ? 0.25 : 0.05) + 0.4,
+          ガーリー: (isLight ? 0.3 : 0.05) + (['ピンク', 'ホワイト', 'ベージュ', 'レッド'].includes(topColor) ? 0.25 : 0.05) + 0.35,
+          カジュアル: (saturation >= 0.18 ? 0.2 : 0.1) + (['ブルー', 'グリーン', 'ホワイト', 'グレー', 'ブラック'].includes(topColor) ? 0.2 : 0.1) + 0.45,
+          リラックス: (isLight || isMuted ? 0.25 : 0.1) + 0.5
+        };
+
+        resolve({
+          colorLabel: topColor,
+          brightness,
+          saturation,
+          vibeScores
+        });
+      } catch {
+        resolve(fallback);
+      }
+    };
+    img.onerror = () => resolve(fallback);
+    img.src = src;
+  });
+}
+
+async function enrichItemsWithVisualFeatures(targetItems) {
+  const enriched = [];
+  for (const item of targetItems) {
+    const cacheKey = `${item.id}_${item.image?.slice(0, 40) || ''}`;
+    let visual = itemVisualCache.get(cacheKey);
+    if (!visual) {
+      visual = await extractVisualFeaturesFromImageSrc(item.image);
+      itemVisualCache.set(cacheKey, visual);
+    }
+    const effectiveColor = (item.color || '').trim() || visual.colorLabel || 'ニュートラル';
+    enriched.push({
+      ...item,
+      effectiveColor,
+      visual
+    });
+  }
+  return enriched;
+}
+
+function parseCurrentTempFromPill() {
+  const text = $('.weather-pill')?.textContent || '';
+  const match = text.match(/(-?\d+)\s*°/);
+  return match ? Number(match[1]) : null;
+}
+
+const MONOTONE_COLORS = new Set(['ブラック', 'ホワイト', 'ライトグレー', 'グレー', 'ニュートラル']);
+const WARM_FAMILY = new Set(['ベージュ', 'ブラウン', 'オレンジ', 'イエロー', 'レッド', 'ピンク']);
+const COOL_FAMILY = new Set(['ブルー', 'グリーン', 'パープル']);
+
+function getColorFamily(colorLabel) {
+  if (MONOTONE_COLORS.has(colorLabel)) return 'monotone';
+  if (WARM_FAMILY.has(colorLabel)) return 'warm';
+  if (COOL_FAMILY.has(colorLabel)) return 'cool';
+  return 'other';
+}
+
+function detectSetupKind(top, bottom) {
+  if (!top || !bottom) return '単品・ワンピ軸スタイル';
+  const cTop = top.effectiveColor;
+  const cBot = bottom.effectiveColor;
+  const fTop = getColorFamily(cTop);
+  const fBot = getColorFamily(cBot);
+  const bTop = top.visual?.brightness ?? 0.55;
+  const bBot = bottom.visual?.brightness ?? 0.55;
+  const brightDiff = Math.abs(bTop - bBot);
+
+  if (fTop === 'monotone' && fBot === 'monotone') {
+    return 'モノトーン・セットアップ';
+  }
+  if (cTop === cBot || (fTop !== 'other' && fTop === fBot && brightDiff <= 0.35)) {
+    return 'ワントーン／同系色セットアップ';
+  }
+  if (brightDiff >= 0.25 || (fTop !== fBot && fTop !== 'monotone' && fBot !== 'monotone')) {
+    return 'メリハリ・コントラストセットアップ';
+  }
+  return 'ムード統一セットアップ';
+}
+
+function preferredSetupKindByContext({ mood, occasion, weather }) {
+  if (mood === 'きれいめ' || mood === '大人っぽく' || occasion === 'きれいめ・お仕事') {
+    return ['モノトーン・セットアップ', 'ワントーン／同系色セットアップ'];
+  }
+  if (mood === 'ガーリー' || occasion === 'カフェ・お出かけ' || occasion === 'デート') {
+    return ['ワントーン／同系色セットアップ', 'ムード統一セットアップ'];
+  }
+  if (mood === 'カジュアル' || occasion === '友達と遊ぶ' || weather === '晴れ') {
+    return ['メリハリ・コントラストセットアップ', 'ワントーン／同系色セットアップ'];
+  }
+  return ['ワントーン／同系色セットアップ', 'モノトーン・セットアップ', 'ムード統一セットアップ'];
+}
+
+function scoreTopBottomPair(top, bottom, ctx) {
+  let score = 50;
+  const kind = detectSetupKind(top, bottom);
+  const preferred = preferredSetupKindByContext(ctx);
+  const idx = preferred.indexOf(kind);
+  if (idx === 0) score += 22;
+  else if (idx === 1) score += 12;
+
+  if (ctx.mood !== 'おまかせ') {
+    const tScore = top.visual?.vibeScores?.[ctx.mood] ?? 0.5;
+    const bScore = bottom.visual?.vibeScores?.[ctx.mood] ?? 0.5;
+    score += ((tScore + bScore) / 2) * 20;
+  }
+
+  if (ctx.weather === '雨') {
+    const darkBonus = ((top.visual?.brightness ?? 0.5) < 0.45 ? 6 : 0) + ((bottom.visual?.brightness ?? 0.5) < 0.45 ? 8 : 0);
+    score += darkBonus;
+  } else if (ctx.weather === '寒い') {
+    const warmBonus = (WARM_FAMILY.has(top.effectiveColor) ? 6 : 0) + (WARM_FAMILY.has(bottom.effectiveColor) ? 6 : 0);
+    score += warmBonus;
+  }
+
+  score += Math.random() * 7;
+  return score;
+}
+
+function scoreAccessory(piece, { mood, occasion, weather, tempC }) {
+  let score = 45;
+  const bright = piece.visual?.brightness ?? 0.55;
+  const colorText = `${piece.name || ''} ${piece.effectiveColor || ''}`;
+
+  if (mood !== 'おまかせ' && piece.visual?.vibeScores?.[mood] !== undefined) {
+    score += piece.visual.vibeScores[mood] * 20;
+  }
+  if (piece.category === 'アウター') {
+    if (weather === '寒い' || (tempC !== null && tempC <= 12)) score += 20;
+    else if (tempC !== null && tempC >= 22) score -= 15;
+  }
+  if (weather === '雨' && ['ブラック', 'ネイビー', 'グレー', 'ダーク'].some(c => colorText.includes(c))) {
+    score += 10;
+  }
+  if (weather === '晴れ' && bright > 0.55) {
+    score += 8;
+  }
+  score += Math.random() * 6;
+  return score;
+}
+
+function buildOutfitReasons(outfit, setupKind, { mood, occasion, weather, tempC }) {
+  const reasons = [];
+  const colors = [...new Set(outfit.map(x => x.effectiveColor).filter(Boolean))];
+
+  reasons.push(`「${setupKind}」として組み合わせたよ（抽出色：${colors.slice(0, 3).join('・') || 'ニュートラル'}）。`);
+
+  if (weather === '雨') {
+    reasons.push(`「雨」に合わせて汚れが目立ちにくい色味や足元・羽織りのバランスを重視したよ。`);
+  } else if (weather === '寒い' || (tempC !== null && tempC <= 12)) {
+    reasons.push(`${tempC !== null ? `現在の気温（${tempC}°）や` : ''}「寒い」条件に合わせて体温調整しやすい重ね着バランスにしたよ。`);
+  } else {
+    reasons.push(`「${occasion}」と「${mood}」に合う画像の明るさ・雰囲気スコアで選んだよ。`);
+  }
+
+  return reasons;
+}
+
+let lastOutfitSignature = '';
+
 $('#generate-outfit').addEventListener('click', async () => {
   const result = $('#outfit-result');
   if (!items.length) {
@@ -281,7 +550,7 @@ $('#generate-outfit').addEventListener('click', async () => {
     return;
   }
 
-  result.innerHTML = '<div class="result-placeholder"><span>✧</span><h2>画像を解析してコーデを組み立て中...</h2><p>色味や明るさ、天気・気分に合わせて選んでいるよ。</p></div>';
+  result.innerHTML = '<div class="result-placeholder"><span>✧</span><h2>画像を解析してセットアップを組んでいます...</h2><p>上下の色味・明るさ・天気や気分に合う組み合わせを計算中。</p></div>';
 
   const mood = $('#mood').value;
   const occasion = $('#occasion').value;
@@ -291,65 +560,83 @@ $('#generate-outfit').addEventListener('click', async () => {
   const analyzed = await enrichItemsWithVisualFeatures(items);
   const ctx = { mood, occasion, weather, tempC };
 
-  const pickBest = (category, usedIds) => {
-    const candidates = analyzed.filter(x => x.category === category && !usedIds.has(x.id));
-    if (!candidates.length) return null;
-    candidates.sort((a, b) => scorePiece(b, ctx) - scorePiece(a, ctx));
-    // 上位2件から選ぶことでバリエーションを出す
-    const topPool = candidates.slice(0, Math.min(2, candidates.length));
-    return topPool[Math.floor(Math.random() * topPool.length)];
-  };
+  const tops = analyzed.filter(x => x.category === 'トップス');
+  const bottoms = analyzed.filter(x => x.category === 'ボトムス');
+  const dresses = analyzed.filter(x => x.category === 'ワンピース');
 
-  let chosen = [];
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const used = new Set();
-    const dress = pickBest('ワンピース', used);
-    if (dress) {
-      used.add(dress.id);
-      const outer = (weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.45)
-        ? pickBest('アウター', used)
-        : null;
-      if (outer) used.add(outer.id);
-      const shoes = pickBest('シューズ', used);
-      if (shoes) used.add(shoes.id);
-      const bag = pickBest('バッグ', used);
-      if (bag) used.add(bag.id);
-      chosen = [dress, outer, shoes, bag].filter(Boolean);
-    } else {
-      const top = pickBest('トップス', used);
-      if (top) used.add(top.id);
-      const bottom = pickBest('ボトムス', used);
-      if (bottom) used.add(bottom.id);
-      const outer = (weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.4)
-        ? pickBest('アウター', used)
-        : null;
-      if (outer) used.add(outer.id);
-      const shoes = pickBest('シューズ', used);
-      if (shoes) used.add(shoes.id);
-      const bag = pickBest('バッグ', used);
-      if (bag) used.add(bag.id);
-      chosen = [top, bottom, outer, shoes, bag].filter(Boolean);
-    }
+  let bestTop = null;
+  let bestBottom = null;
+  let bestDress = null;
+  let setupKind = '単品・ワンピ軸スタイル';
 
-    if (chosen.length === 0) {
-      const sortedAll = [...analyzed].sort((a, b) => scorePiece(b, ctx) - scorePiece(a, ctx));
-      chosen = sortedAll.slice(0, Math.min(2, sortedAll.length));
+  if (tops.length && bottoms.length) {
+    const candidates = [];
+    for (const t of tops) {
+      for (const b of bottoms) {
+        candidates.push({
+          top: t,
+          bottom: b,
+          kind: detectSetupKind(t, b),
+          pairScore: scoreTopBottomPair(t, b, ctx)
+        });
+      }
     }
-
-    const sig = chosen.map(x => x.id).join(',');
-    if (sig !== lastOutfitSignature || analyzed.length <= 2) {
-      lastOutfitSignature = sig;
-      break;
-    }
+    candidates.sort((a, b) => b.pairScore - a.pairScore);
+    const pool = candidates.slice(0, Math.min(3, candidates.length));
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    bestTop = picked.top;
+    bestBottom = picked.bottom;
+    setupKind = picked.kind;
+  } else if (dresses.length) {
+    const sortedDresses = [...dresses].sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx));
+    bestDress = sortedDresses[0];
+    setupKind = 'ワンピース・セットアップ風スタイル';
   }
 
+  const usedIds = new Set([bestTop?.id, bestBottom?.id, bestDress?.id].filter(Boolean));
+  const pickByCategory = (cat) => {
+    const list = analyzed.filter(x => x.category === cat && !usedIds.has(x.id));
+    if (!list.length) return null;
+    list.sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx));
+    const chosen = list[0];
+    usedIds.add(chosen.id);
+    return chosen;
+  };
+
+  const needOuter = weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.45;
+  const outer = needOuter ? pickByCategory('アウター') : null;
+  const shoes = pickByCategory('シューズ');
+  const bag = pickByCategory('バッグ');
+
+  let chosen = bestDress
+    ? [bestDress, outer, shoes, bag].filter(Boolean)
+    : [bestTop, bestBottom, outer, shoes, bag].filter(Boolean);
+
+  if (chosen.length === 0) {
+    chosen = [...analyzed].sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx)).slice(0, Math.min(2, analyzed.length));
+  }
+
+  const sig = chosen.map(x => x.id).join(',');
+  if (sig === lastOutfitSignature && analyzed.length > 2 && tops.length && bottoms.length) {
+    const altTop = tops[Math.floor(Math.random() * tops.length)];
+    const altBottom = bottoms[Math.floor(Math.random() * bottoms.length)];
+    if (altTop.id !== bestTop?.id || altBottom.id !== bestBottom?.id) {
+      bestTop = altTop;
+      bestBottom = altBottom;
+      setupKind = detectSetupKind(bestTop, bestBottom);
+      chosen = [bestTop, bestBottom, outer, shoes, bag].filter(Boolean);
+    }
+  }
+  lastOutfitSignature = chosen.map(x => x.id).join(',');
+
   currentOutfit = chosen;
-  const reasons = buildOutfitReasons(currentOutfit, ctx);
+  renderDressupDoll(currentOutfit);
+  const reasons = buildOutfitReasons(currentOutfit, setupKind, ctx);
   const tempBadge = tempC !== null ? `（気温 ${tempC}°）` : '';
 
   result.innerHTML = `
     <div class="generated-outfit">
-      <p class="eyebrow">AI STYLING SUGGESTION</p>
+      <p class="eyebrow">AI STYLING SUGGESTION ・ ${escapeHTML(setupKind)}</p>
       <h2>${escapeHTML(occasion)}におすすめのコーデ</h2>
       <p>${escapeHTML(mood)} ・ ${escapeHTML(weather)}${escapeHTML(tempBadge)}の日に</p>
       <div class="outfit-items">
@@ -362,7 +649,7 @@ $('#generate-outfit').addEventListener('click', async () => {
         `).join('')}
       </div>
       <div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#faf9f7;font-size:12px;line-height:1.6;">
-        <strong>AIのセレクト理由</strong>
+        <strong>AIのセレクト理由（${escapeHTML(setupKind)}）</strong>
         <ul style="margin:4px 0 0 18px;padding:0;">
           ${reasons.map(r => `<li>${escapeHTML(r)}</li>`).join('')}
         </ul>
@@ -374,7 +661,7 @@ $('#generate-outfit').addEventListener('click', async () => {
   $('#save-outfit').addEventListener('click', () => {
     const key = dateKey(new Date());
     plans[key] = {
-      note: `コーデ：${currentOutfit.map(x => x.name).join('・')}`,
+      note: `コーデ（${setupKind}）：${currentOutfit.map(x => x.name).join('・')}`,
       itemId: currentOutfit[0].id
     };
     write('closet-ai-plans', plans);
@@ -803,3 +1090,177 @@ if (supabaseClient) {
   syncBirthdateInputLock();
   updateAuthUI();
 }
+// --- Virtual Dress-Up Doll ---
+let dollMannequinMode = false;
+const hiddenDollCategories = new Set();
+
+function applyDollStyle() {
+  const torso = $('#doll-torso');
+  const legL = $('#doll-legs-l');
+  const legR = $('#doll-legs-r');
+  const btn = $('#toggle-doll-style');
+  if (!torso || !legL || !legR) return;
+
+  if (dollMannequinMode) {
+    torso.setAttribute('fill', '#c8c2ba');
+    legL.setAttribute('fill', '#bdb7af');
+    legR.setAttribute('fill', '#bdb7af');
+    if (btn) btn.textContent = 'ドール：マネキン風';
+  } else {
+    torso.setAttribute('fill', '#dfd7ce');
+    legL.setAttribute('fill', '#d8cec3');
+    legR.setAttribute('fill', '#d8cec3');
+    if (btn) btn.textContent = 'ドール：ソフト風';
+  }
+}
+
+$('#toggle-doll-style')?.addEventListener('click', () => {
+  dollMannequinMode = !dollMannequinMode;
+  applyDollStyle();
+});
+
+function getLayerSlotStyle(category, index) {
+  switch (category) {
+    case 'アウター':
+      return {
+        top: '76px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: '128px',
+        height: '116px',
+        zIndex: 4
+      };
+    case 'トップス':
+      return {
+        top: '88px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: '108px',
+        height: '96px',
+        zIndex: 3
+      };
+    case 'ワンピース':
+      return {
+        top: '90px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: '116px',
+        height: '168px',
+        zIndex: 3
+      };
+    case 'ボトムス':
+      return {
+        top: '176px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: '114px',
+        height: '112px',
+        zIndex: 2
+      };
+    case 'バッグ':
+      return {
+        top: '132px',
+        right: '14px',
+        width: '68px',
+        height: '68px',
+        zIndex: 5
+      };
+    case 'シューズ':
+      return {
+        bottom: '12px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: '124px',
+        height: '54px',
+        zIndex: 2
+      };
+    default:
+      return {
+        top: `${96 + index * 34}px`,
+        left: '16px',
+        width: '62px',
+        height: '62px',
+        zIndex: 3
+      };
+  }
+}
+
+function renderDressupDoll(outfitList = []) {
+  const layersEl = $('#doll-layers');
+  const togglesEl = $('#doll-layer-toggles');
+  const hintEl = $('#doll-hint');
+  if (!layersEl) return;
+
+  const list = Array.isArray(outfitList) ? outfitList : [];
+  layersEl.innerHTML = '';
+
+  if (!list.length) {
+    if (togglesEl) togglesEl.innerHTML = '';
+    if (hintEl) hintEl.textContent = 'コーデを提案すると、選んだ服がドールにパッと着せられるよ。';
+    return;
+  }
+
+  list.forEach((item, idx) => {
+    if (hiddenDollCategories.has(item.category)) return;
+    const slot = getLayerSlotStyle(item.category, idx);
+    const card = document.createElement('div');
+    card.title = `${item.category}：${item.name}`;
+    card.style.position = 'absolute';
+    card.style.borderRadius = '10px';
+    card.style.overflow = 'hidden';
+    card.style.border = '2px solid rgba(255,255,255,0.92)';
+    card.style.boxShadow = '0 6px 14px rgba(0,0,0,0.12)';
+    card.style.background = '#fff';
+    card.style.transition = 'transform 0.2s ease, opacity 0.2s ease';
+
+    Object.assign(card.style, slot);
+
+    const img = document.createElement('img');
+    img.src = item.image;
+    img.alt = item.name;
+    img.style.width = '100%';
+    img.style.height = '100%';
+    img.style.objectFit = 'cover';
+    img.style.display = 'block';
+
+    const tag = document.createElement('span');
+    tag.textContent = item.category;
+    tag.style.position = 'absolute';
+    tag.style.bottom = '2px';
+    tag.style.left = '2px';
+    tag.style.padding = '1px 5px';
+    tag.style.borderRadius = '6px';
+    tag.style.fontSize = '9px';
+    tag.style.background = 'rgba(24,24,24,0.72)';
+    tag.style.color = '#fff';
+
+    card.appendChild(img);
+    card.appendChild(tag);
+    layersEl.appendChild(card);
+  });
+
+  if (togglesEl) {
+    togglesEl.innerHTML = list.map(item => {
+      const active = !hiddenDollCategories.has(item.category);
+      return `<button type="button" class="secondary-button" data-doll-toggle="${escapeHTML(item.category)}" style="padding:4px 8px;font-size:11px;opacity:${active ? '1' : '0.45'};">${active ? '✓ ' : ''}${escapeHTML(item.category)}</button>`;
+    }).join('');
+
+    togglesEl.querySelectorAll('[data-doll-toggle]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cat = btn.dataset.dollToggle;
+        if (hiddenDollCategories.has(cat)) {
+          hiddenDollCategories.delete(cat);
+        } else {
+          hiddenDollCategories.add(cat);
+        }
+        renderDressupDoll(currentOutfit);
+      });
+    });
+  }
+
+  if (hintEl) {
+    hintEl.textContent = '各カテゴリーボタンを押すと、着せる/脱がせるを切り替えられるよ。';
+  }
+}
+
+applyDollStyle();
