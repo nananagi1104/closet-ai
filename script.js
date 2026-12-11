@@ -315,71 +315,7 @@ function buildOutfitReasons(outfit, setupKind, { mood, occasion, weather, tempC 
 
 let lastOutfitSignature = '';
 
-$('#generate-outfit').addEventListener('click', async () => {
-  const result = $('#outfit-result');
-  if (!items.length) {
-    result.innerHTML = '<div class="result-placeholder"><span>＋</span><h2>まずは服を登録しよう</h2><p>My Closetに服を追加すると、AIコーデ提案できるよ。</p><button class="primary-button" id="go-add-from-ai">アイテムを追加</button></div>';
-    $('#go-add-from-ai').addEventListener('click', () => {
-      switchView('closet');
-      openAdd();
-    });
-    return;
-  }
-
-  result.innerHTML = '<div class="result-placeholder"><span>✧</span><h2>画像を解析してセットアップを組んでいます...</h2><p>上下の色味・明るさ・天気や気分に合う組み合わせを計算中。</p></div>';
-
-  const mood = $('#mood').value;
-  const occasion = $('#occasion').value;
-  const weather = $('#weather').value;
-  const tempC = parseCurrentTempFromPill();
-
-  const analyzed = await enrichItemsWithVisualFeatures(items);
-  const ctx = { mood, occasion, weather, tempC };
-
-  const tops = analyzed.filter(x => x.category === 'トップス');
-  const bottoms = analyzed.filter(x => x.category === 'ボトムス');
-  const dresses = analyzed.filter(x => x.category === 'ワンピース');
-
-  let bestTop = null;
-  let bestBottom = null;
-  let bestDress = null;
-  let setupKind = '単品・ワンピ軸スタイル';
-
-  if (tops.length && bottoms.length) {
-    const candidates = [];
-    for (const t of tops) {
-      for (const b of bottoms) {
-        candidates.push({
-          top: t,
-          bottom: b,
-          kind: detectSetupKind(t, b),
-          pairScore: scoreTopBottomPair(t, b, ctx)
-        });
-      }
-    }
-    candidates.sort((a, b) => b.pairScore - a.pairScore);
-    const pool = candidates.slice(0, Math.min(3, candidates.length));
-    const picked = pool[Math.floor(Math.random() * pool.length)];
-    bestTop = picked.top;
-    bestBottom = picked.bottom;
-    setupKind = picked.kind;
-  } else if (dresses.length) {
-    const sortedDresses = [...dresses].sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx));
-    bestDress = sortedDresses[0];
-    setupKind = 'ワンピース・セットアップ風スタイル';
-  }
-
-  const usedIds = new Set([bestTop?.id, bestBottom?.id, bestDress?.id].filter(Boolean));
-  const pickByCategory = (cat) => {
-    const list = analyzed.filter(x => x.category === cat && !usedIds.has(x.id));
-    if (!list.length) return null;
-    list.sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx));
-    const chosen = list[0];
-    usedIds.add(chosen.id);
-    return chosen;
-  };
-
-  const needOuter = weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.45;
+const needOuter = weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.45;
   const outer = needOuter ? pickByCategory('アウター') : null;
   const shoes = pickByCategory('シューズ');
   const bag = pickByCategory('バッグ');
@@ -391,68 +327,6 @@ $('#generate-outfit').addEventListener('click', async () => {
   if (chosen.length === 0) {
     chosen = [...analyzed].sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx)).slice(0, Math.min(2, analyzed.length));
   }
-
-  const sig = chosen.map(x => x.id).join(',');
-  if (sig === lastOutfitSignature && analyzed.length > 2 && tops.length && bottoms.length) {
-    const altTop = tops[Math.floor(Math.random() * tops.length)];
-    const altBottom = bottoms[Math.floor(Math.random() * bottoms.length)];
-    if (altTop.id !== bestTop?.id || altBottom.id !== bestBottom?.id) {
-      bestTop = altTop;
-      bestBottom = altBottom;
-      setupKind = detectSetupKind(bestTop, bestBottom);
-      chosen = [bestTop, bestBottom, outer, shoes, bag].filter(Boolean);
-    }
-  }
-  lastOutfitSignature = chosen.map(x => x.id).join(',');
-
-  currentOutfit = chosen;
-  renderDressupDoll(currentOutfit);
-  const reasons = buildOutfitReasons(currentOutfit, setupKind, ctx);
-  const tempBadge = tempC !== null ? `（気温 ${tempC}°）` : '';
-
-  result.innerHTML = `
-    <div class="generated-outfit">
-      <p class="eyebrow">AI STYLING SUGGESTION ・ ${escapeHTML(setupKind)}</p>
-      <h2>${escapeHTML(occasion)}におすすめのコーデ</h2>
-      <p>${escapeHTML(mood)} ・ ${escapeHTML(weather)}${escapeHTML(tempBadge)}の日に</p>
-      <div class="outfit-items">
-        ${currentOutfit.map(it => `
-          <div class="outfit-piece">
-            <img src="${it.image}" alt="${escapeHTML(it.name)}">
-            <strong>${escapeHTML(it.name)}</strong>
-            <small style="display:block;opacity:0.72;font-size:11px;">${escapeHTML(it.category)} / 抽出色: ${escapeHTML(it.effectiveColor)}</small>
-          </div>
-        `).join('')}
-      </div>
-      <div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#faf9f7;font-size:12px;line-height:1.6;">
-        <strong>AIのセレクト理由（${escapeHTML(setupKind)}）</strong>
-        <ul style="margin:4px 0 0 18px;padding:0;">
-          ${reasons.map(r => `<li>${escapeHTML(r)}</li>`).join('')}
-        </ul>
-      </div>
-      <button class="primary-button save-outfit" id="save-outfit" style="margin-top:14px;">このコーデをカレンダーに保存</button>
-    </div>
-  `;
-const rerollBtn = document.createElement('button');
-  rerollBtn.type = 'button';
-  rerollBtn.className = 'secondary-button';
-  rerollBtn.textContent = '別の組み合わせを試す';
-  rerollBtn.style.marginTop = '8px';
-  rerollBtn.style.marginLeft = '8px';
-  rerollBtn.addEventListener('click', () => {
-    $('#generate-outfit')?.click();
-  });
-  $('#save-outfit')?.insertAdjacentElement('afterend', rerollBtn);
-  $('#save-outfit').addEventListener('click', () => {
-    const key = dateKey(new Date());
-    plans[key] = {
-      note: `コーデ（${setupKind}）：${currentOutfit.map(x => x.name).join('・')}`,
-      itemId: currentOutfit[0].id
-    };
-    write('closet-ai-plans', plans);
-    alert('今日のカレンダーにコーデメモを保存したよ！');
-  });
-});
 
 function renderInspo(){ $('#inspo-grid').innerHTML=inspirations.map(x=>`<article class="inspo-card"><button class="inspo-delete" data-delete-inspo="${x.id}">×</button><img src="${x.image}" alt="保存したコーデ"></article>`).join('');$('#inspo-empty').classList.toggle('show',!inspirations.length);$$('[data-delete-inspo]').forEach(btn=>btn.addEventListener('click',()=>{inspirations=inspirations.filter(x=>x.id!==btn.dataset.deleteInspo);write('closet-ai-inspo',inspirations);renderInspo();})); }
 $('#inspo-upload').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{inspirations.unshift({id:crypto.randomUUID(),image:reader.result});write('closet-ai-inspo',inspirations);renderInspo();e.target.value='';};reader.readAsDataURL(file);});
@@ -1035,6 +909,10 @@ function applyDollStyle() {
   const legL = $('#doll-legs-l');
   const legR = $('#doll-legs-r');
   const btn = $('#toggle-doll-style');
+  if (btn) {
+    btn.style.whiteSpace = 'nowrap';
+    btn.style.flexShrink = '0';
+  }
   if (!torso || !legL || !legR) return;
 
   if (dollMannequinMode) {
