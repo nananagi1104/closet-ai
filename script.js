@@ -294,11 +294,25 @@ function updateAuthUI() {
 function setAuthMode(mode) {
   authMode = mode;
   const isSignup = mode === 'signup';
+  const signupFields = $('#signup-profile-fields');
+  const nicknameInput = $('#auth-nickname');
+  const birthInput = $('#auth-birthdate');
+
   $('#auth-modal-title').textContent = isSignup ? '新規アカウント登録' : 'ログイン';
   $('#auth-submit').textContent = isSignup ? '登録する' : 'ログインする';
   $('#auth-message').textContent = '';
   $('#mode-login')?.classList.toggle('active', !isSignup);
   $('#mode-signup')?.classList.toggle('active', isSignup);
+
+  if (signupFields) {
+    signupFields.style.display = isSignup ? 'block' : 'none';
+  }
+  if (nicknameInput) {
+    nicknameInput.required = isSignup;
+  }
+  if (birthInput) {
+    birthInput.required = isSignup && !(currentBirthdate || currentUser?.user_metadata?.birthdate);
+  }
   syncBirthdateInputLock();
 }
 
@@ -346,6 +360,7 @@ $('#auth-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!supabaseClient) return;
 
+  const isSignup = authMode === 'signup';
   const nickname = ($('#auth-nickname')?.value || '').trim();
   const lockedBirthdate = currentBirthdate || (currentUser?.user_metadata?.birthdate || '');
   const inputBirthdate = ($('#auth-birthdate')?.value || '').trim();
@@ -355,7 +370,11 @@ $('#auth-form')?.addEventListener('submit', async (e) => {
   const msgEl = $('#auth-message');
   const submitBtn = $('#auth-submit');
 
-  if (!birthdate) {
+  if (isSignup && !nickname) {
+    msgEl.textContent = 'ニックネームを入力してね。';
+    return;
+  }
+  if (isSignup && !birthdate) {
     msgEl.textContent = '生年月日を入力してね（一度登録すると変更できません）。';
     return;
   }
@@ -377,7 +396,7 @@ $('#auth-form')?.addEventListener('submit', async (e) => {
   submitBtn.disabled = true;
 
   try {
-    if (authMode === 'signup') {
+    if (isSignup) {
       const { data, error } = await supabaseClient.auth.signUp({
         email,
         password,
@@ -401,9 +420,6 @@ $('#auth-form')?.addEventListener('submit', async (e) => {
         password
       });
       if (error) throw error;
-      if (data?.user && Object.keys(metadata).length > 0) {
-        await supabaseClient.auth.updateUser({ data: metadata });
-      }
       syncUserMetadata(data?.user);
       syncBirthdateInputLock();
       updateAuthUI();
