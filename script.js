@@ -79,12 +79,31 @@ function rgbToHsl(r, g, b) {
 }
 
 function classifyColorFromHsl(h, s, l) {
-  if (l < 0.16) return 'ブラック';
-  if (l > 0.86 && s < 0.22) return 'ホワイト';
-  if (s < 0.16) return l > 0.52 ? 'ライトグレー' : 'グレー';
-  if (h >= 18 && h < 45 && l < 0.55) return 'ブラウン';
-  if (h >= 35 && h < 65 && l >= 0.55) return 'ベージュ';
-  if (h < 20 || h >= 340) return l > 0.72 ? 'ピンク' : 'レッド';
+  // ほぼ真っ黒・影の潰れ
+  if (l < 0.14 && s < 0.35) return 'ブラック';
+  if (l < 0.10) return 'ブラック';
+
+  // 彩度がごく低い場合のみ、白・グレー系として扱う
+  if (s < 0.12) {
+    if (l > 0.88) return 'ホワイト';
+    if (l > 0.54) return 'ライトグレー';
+    return 'グレー';
+  }
+
+  // 淡いパステルカラー（彩度が少しある場合は白に吸わせず色相で判定）
+  if (l >= 0.72 && s < 0.25) {
+    if (h >= 18 && h < 48) return 'ベージュ';
+    if (h < 22 || h >= 335) return 'ピンク';
+    if (h >= 48 && h < 72) return 'イエロー';
+    if (h >= 72 && h < 165) return 'グリーン';
+    if (h >= 165 && h < 255) return 'ブルー';
+    return 'パープル';
+  }
+
+  // 通常のカラー判定
+  if (h >= 18 && h < 45 && l < 0.52) return 'ブラウン';
+  if (h >= 32 && h < 65 && l >= 0.52) return 'ベージュ';
+  if (h < 20 || h >= 340) return l > 0.70 ? 'ピンク' : 'レッド';
   if (h >= 20 && h < 45) return 'オレンジ';
   if (h >= 45 && h < 70) return 'イエロー';
   if (h >= 70 && h < 165) return 'グリーン';
@@ -106,7 +125,7 @@ function extractVisualFeaturesFromImageSrc(src) {
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        const size = 36;
+        const size = 48;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -114,38 +133,53 @@ function extractVisualFeaturesFromImageSrc(src) {
         ctx.drawImage(img, 0, 0, size, size);
         const { data } = ctx.getImageData(0, 0, size, size);
 
-        let rSum = 0, gSum = 0, bSum = 0, count = 0;
-        let satSum = 0, brightSum = 0;
-        const colorBuckets = new Map();
+        let weightSum = 0;
+        let satWeightedSum = 0;
+        let brightWeightedSum = 0;
+        const colorWeights = new Map();
 
-        for (let i = 0; i < data.length; i += 4) {
-          const a = data[i + 3];
-          if (a < 128) continue;
-          const r = data[i];
-          const g = data[i + 1];
-          const b = data[i + 2];
-          if (r > 246 && g > 246 && b > 246) continue;
+        for (let y = 0; y < size; y++) {
+          // 縦方向：中央付近に重みをつける
+          const ny = Math.abs(y - size / 2) / (size / 2);
+          const wy = ny < 0.55 ? 2.0 : ny < 0.8 ? 1.0 : 0.35;
 
-          rSum += r;
-          gSum += g;
-          bSum += b;
-          const { h, s, l } = rgbToHsl(r, g, b);
-          satSum += s;
-          brightSum += l;
-          const cName = classifyColorFromHsl(h, s, l);
-          colorBuckets.set(cName, (colorBuckets.get(cName) || 0) + 1);
-          count++;
+          for (let x = 0; x < size; x++) {
+            // 横方向：中央付近（服がある可能性が高い部分）を強く評価
+            const nx = Math.abs(x - size / 2) / (size / 2);
+            const wx = nx < 0.55 ? 2.2 : nx < 0.8 ? 1.0 : 0.3;
+
+            const idx = (y * size + x) * 4;
+            const a = data[idx + 3];
+            if (a < 128) continue;
+
+            const r = data[idx];
+            const g = data[idx + 1];
+            const b = data[idx + 2];
+
+            // 背景の白飛び・強い反射を除外
+            if (r > 248 && g > 248 && b > 248) continue;
+
+            const w = wx * wy;
+            const { h, s, l } = rgbToHsl(r, g, b);
+            const cName = classifyColorFromHsl(h, s, l);
+
+            weightSum += w;
+            satWeightedSum += s * w;
+            brightWeightedSum += l * w;
+            colorWeights.set(cName, (colorWeights.get(cName) || 0) + w);
+          }
         }
 
-        if (count === 0) return resolve(fallback);
+        if (weightSum === 0) return resolve(fallback);
 
-        const brightness = brightSum / count;
-        const saturation = satSum / count;
+        const brightness = brightWeightedSum / weightSum;
+        const saturation = satWeightedSum / weightSum;
+
         let topColor = '';
-        let topCount = 0;
-        for (const [k, v] of colorBuckets.entries()) {
-          if (v > topCount) {
-            topCount = v;
+        let maxWeight = 0;
+        for (const [k, v] of colorWeights.entries()) {
+          if (v > maxWeight) {
+            maxWeight = v;
             topColor = k;
           }
         }
