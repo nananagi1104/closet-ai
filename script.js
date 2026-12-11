@@ -315,21 +315,27 @@ function buildOutfitReasons(outfit, setupKind, { mood, occasion, weather, tempC 
 
 let lastOutfitSignature = '';
 const tempC = typeof currentWeatherTempC === 'number' ? currentWeatherTempC : null;
-  const needOuter = weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.45;
+const needOuter = weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.45;
 
-  const pickByCategory = (cat) => {
-    const candidates = analyzed.filter(x => x.category === cat);
-    if (!candidates.length) return null;
-    if (typeof scoreItem === 'function') {
-      candidates.sort((a, b) => scoreItem(b, ctx) - scoreItem(a, ctx));
-    }
-    const pool = candidates.slice(0, Math.min(3, candidates.length));
-    return pool[Math.floor(Math.random() * pool.length)];
-  };
+const pickByCategory = (cat) => {
+  const poolSource =
+    typeof analyzed !== 'undefined' && Array.isArray(analyzed)
+      ? analyzed
+      : typeof items !== 'undefined' && Array.isArray(items)
+      ? items
+      : [];
+  const candidates = poolSource.filter(x => x && x.category === cat);
+  if (!candidates.length) return null;
+  if (typeof scoreItem === 'function' && typeof ctx !== 'undefined') {
+    candidates.sort((a, b) => scoreItem(b, ctx) - scoreItem(a, ctx));
+  }
+  const pool = candidates.slice(0, Math.min(3, candidates.length));
+  return pool[Math.floor(Math.random() * pool.length)];
+};
 
-  const outer = needOuter ? pickByCategory('アウター') : null;
-  const shoes = pickByCategory('シューズ');
-  const bag = pickByCategory('バッグ');
+const outer = needOuter ? pickByCategory('アウター') : null;
+const shoes = pickByCategory('シューズ');
+const bag = pickByCategory('バッグ');
   const uniqueByCategory = (arr) => {
     const seenCats = new Set();
     const out = [];
@@ -341,14 +347,13 @@ const tempC = typeof currentWeatherTempC === 'number' ? currentWeatherTempC : nu
     return out;
   };
 
-  let chosen = bestDress
-    ? uniqueByCategory([bestDress, outer, shoes, bag])
-    : uniqueByCategory([bestTop, bestBottom, outer, shoes, bag]);
+ let chosen = bestDress
+  ? [bestDress, outer, shoes, bag].filter(Boolean)
+  : [bestTop, bestBottom, outer, shoes, bag].filter(Boolean);
 
-  if (chosen.length === 0) {
-    chosen = uniqueByCategory(
-      [...analyzed].sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx))
-    ).slice(0, 1);
+if (chosen.length === 0) {
+  chosen = [...analyzed].sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx)).slice(0, Math.min(2, analyzed.length));
+}
   }
 function renderInspo(){ $('#inspo-grid').innerHTML=inspirations.map(x=>`<article class="inspo-card"><button class="inspo-delete" data-delete-inspo="${x.id}">×</button><img src="${x.image}" alt="保存したコーデ"></article>`).join('');$('#inspo-empty').classList.toggle('show',!inspirations.length);$$('[data-delete-inspo]').forEach(btn=>btn.addEventListener('click',()=>{inspirations=inspirations.filter(x=>x.id!==btn.dataset.deleteInspo);write('closet-ai-inspo',inspirations);renderInspo();})); }
 $('#inspo-upload').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{inspirations.unshift({id:crypto.randomUUID(),image:reader.result});write('closet-ai-inspo',inspirations);renderInspo();e.target.value='';};reader.readAsDataURL(file);});
