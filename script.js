@@ -355,9 +355,13 @@ const uniqueByCategory = (arr) => {
   return out;
 };
 
-let chosen = bestDress
-  ? uniqueByCategory([bestDress, outer, shoes, bag])
-  : uniqueByCategory([bestTop, bestBottom, outer, shoes, bag]);
+const safeBestDress = typeof bestDress !== 'undefined' ? bestDress : null;
+const safeBestTop = typeof bestTop !== 'undefined' ? bestTop : null;
+const safeBestBottom = typeof bestBottom !== 'undefined' ? bestBottom : null;
+
+let chosen = safeBestDress
+  ? uniqueByCategory([safeBestDress, outer, shoes, bag])
+  : uniqueByCategory([safeBestTop, safeBestBottom, outer, shoes, bag]);
 
 if (chosen.length === 0) {
   chosen = uniqueByCategory(baseList).slice(0, 1);
