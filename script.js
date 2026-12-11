@@ -313,37 +313,6 @@ function buildOutfitReasons(outfit, setupKind, { mood, occasion, weather, tempC 
   return reasons;
 }
 
-let lastOutfitSignature = '';
-const tempC = typeof currentWeatherTempC === 'number' ? currentWeatherTempC : null;
-const needOuter = weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.45;
-
-const pickByCategory = (cat) => {
-  const poolSource =
-    typeof analyzed !== 'undefined' && Array.isArray(analyzed)
-      ? analyzed
-      : typeof items !== 'undefined' && Array.isArray(items)
-      ? items
-      : [];
-  const candidates = poolSource.filter(x => x && x.category === cat);
-  if (!candidates.length) return null;
-  if (typeof scoreItem === 'function' && typeof ctx !== 'undefined') {
-    candidates.sort((a, b) => scoreItem(b, ctx) - scoreItem(a, ctx));
-  }
-  const pool = candidates.slice(0, Math.min(3, candidates.length));
-  return pool[Math.floor(Math.random() * pool.length)];
-};
-
-const outer = needOuter ? pickByCategory('アウター') : null;
-const shoes = pickByCategory('シューズ');
-const bag = pickByCategory('バッグ');
-
-const baseList =
-  typeof analyzed !== 'undefined' && Array.isArray(analyzed)
-    ? analyzed
-    : typeof items !== 'undefined' && Array.isArray(items)
-    ? items
-    : [];
-
 const uniqueByCategory = (arr) => {
   const seenCats = new Set();
   const out = [];
@@ -355,17 +324,6 @@ const uniqueByCategory = (arr) => {
   return out;
 };
 
-const safeBestDress = typeof bestDress !== 'undefined' ? bestDress : null;
-const safeBestTop = typeof bestTop !== 'undefined' ? bestTop : null;
-const safeBestBottom = typeof bestBottom !== 'undefined' ? bestBottom : null;
-
-let chosen = safeBestDress
-  ? uniqueByCategory([safeBestDress, outer, shoes, bag])
-  : uniqueByCategory([safeBestTop, safeBestBottom, outer, shoes, bag]);
-
-if (chosen.length === 0) {
-  chosen = uniqueByCategory(baseList).slice(0, 1);
-}
   function pickOutfitItems({ occasion, mood, weather, tempC }) {
   const source = Array.isArray(items) ? items : [];
   const byCat = (cat) => {
@@ -399,9 +357,9 @@ if (chosen.length === 0) {
 }
 
 function renderOutfitAI() {
-  const occasion = $('#outfit-occasion')?.value || 'お出かけ';
-  const mood = $('#outfit-mood')?.value || 'おまかせ';
-  const weather = $('#outfit-weather')?.value || '晴れ';
+  const occasion = ($('#occasion') || $('#outfit-occasion'))?.value || 'お出かけ';
+  const mood = ($('#mood') || $('#outfit-mood'))?.value || 'おまかせ';
+  const weather = ($('#weather') || $('#outfit-weather'))?.value || '晴れ';
   const tempC = parseCurrentTempFromPill();
 
   const picked = pickOutfitItems({ occasion, mood, weather, tempC });
@@ -463,6 +421,13 @@ function renderOutfitAI() {
     if (layersHtml) {
       dollStage.setAttribute('data-equipped-items', picked.map(x => x.name || x.category).join(', '));
     }
+  }
+
+  // ドールにコーデを着せる（これが呼ばれていなかったので着せ替えされなかった）
+  try {
+    renderDressupDoll(currentOutfit);
+  } catch (err) {
+    console.error('[COORDIA] doll render error:', err);
   }
 }
 
@@ -1298,21 +1263,4 @@ function renderDressupDoll(outfitList = []) {
 
 ensureDressupStageMount();
 applyDollStyle();
-document.addEventListener('DOMContentLoaded', () => {
-  const btn = document.querySelector('#generate-outfit');
-  if (!btn || btn.dataset.coordiaBound === '1') return;
-  btn.dataset.coordiaBound = '1';
-
-  btn.addEventListener('click', () => {
-    try {
-      if (typeof renderOutfitAI === 'function') {
-        renderOutfitAI();
-      } else if (typeof ensureDressupStageMount === 'function') {
-        ensureDressupStageMount();
-      }
-      console.log('[COORDIA] generate-outfit clicked');
-    } catch (err) {
-      console.error('[COORDIA] generate-outfit error:', err);
-    }
-  });
-});
+// 「コーデを提案して」ボタンは上の document クリック処理だけで動かす（二重実行を防ぐ）
