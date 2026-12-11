@@ -315,19 +315,32 @@ function buildOutfitReasons(outfit, setupKind, { mood, occasion, weather, tempC 
 
 let lastOutfitSignature = '';
 
-const needOuter = weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.45;
+const tempC = typeof currentWeatherTempC === 'number' ? currentWeatherTempC : null;
+  const needOuter = weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.45;
   const outer = needOuter ? pickByCategory('アウター') : null;
   const shoes = pickByCategory('シューズ');
   const bag = pickByCategory('バッグ');
 
+  const uniqueByCategory = (arr) => {
+    const seenCats = new Set();
+    const out = [];
+    for (const item of arr) {
+      if (!item || seenCats.has(item.category)) continue;
+      seenCats.add(item.category);
+      out.push(item);
+    }
+    return out;
+  };
+
   let chosen = bestDress
-    ? [bestDress, outer, shoes, bag].filter(Boolean)
-    : [bestTop, bestBottom, outer, shoes, bag].filter(Boolean);
+    ? uniqueByCategory([bestDress, outer, shoes, bag])
+    : uniqueByCategory([bestTop, bestBottom, outer, shoes, bag]);
 
   if (chosen.length === 0) {
-    chosen = [...analyzed].sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx)).slice(0, Math.min(2, analyzed.length));
+    chosen = uniqueByCategory(
+      [...analyzed].sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx))
+    ).slice(0, 1);
   }
-
 function renderInspo(){ $('#inspo-grid').innerHTML=inspirations.map(x=>`<article class="inspo-card"><button class="inspo-delete" data-delete-inspo="${x.id}">×</button><img src="${x.image}" alt="保存したコーデ"></article>`).join('');$('#inspo-empty').classList.toggle('show',!inspirations.length);$$('[data-delete-inspo]').forEach(btn=>btn.addEventListener('click',()=>{inspirations=inspirations.filter(x=>x.id!==btn.dataset.deleteInspo);write('closet-ai-inspo',inspirations);renderInspo();})); }
 $('#inspo-upload').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{inspirations.unshift({id:crypto.randomUUID(),image:reader.result});write('closet-ai-inspo',inspirations);renderInspo();e.target.value='';};reader.readAsDataURL(file);});
 
