@@ -475,7 +475,6 @@ $('#capture-stop').addEventListener('click',()=>{ if(mediaRecorder?.state==='rec
 function classifyFrameByFeatures(canvas, visual) {
   const w = canvas.width || 1;
   const h = canvas.height || 1;
-  const ratio = h / w;
   const ctx = canvas.getContext('2d');
   const { data } = ctx.getImageData(0, 0, w, h);
 
@@ -491,20 +490,18 @@ function classifyFrameByFeatures(canvas, visual) {
       const r = data[idx];
       const g = data[idx + 1];
       const b = data[idx + 2];
-      // 床・壁・白背景・ハンガーラックの明るい部分を除外しやすくする
-      const isBg = (r > 235 && g > 235 && b > 235) || (r < 10 && g < 10 && b < 10);
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const isContent = !isBg && lum < 215;
+      const isDarkContent = lum < 145;
 
       if (y < h * 0.35) {
         topCount++;
-        if (isContent) topDark++;
+        if (isDarkContent) topDark++;
       } else if (y < h * 0.72) {
         midCount++;
-        if (isContent) midDark++;
+        if (isDarkContent) midDark++;
       } else {
         botCount++;
-        if (isContent) botDark++;
+        if (isDarkContent) botDark++;
       }
     }
   }
@@ -513,25 +510,11 @@ function classifyFrameByFeatures(canvas, visual) {
   const midRatio = midCount ? midDark / midCount : 0;
   const botRatio = botCount ? botDark / botCount : 0;
 
-  // かなり縦長で、上〜中〜下までしっかり丈があるときだけワンピース寄りにする
-  if (ratio >= 1.55 && topRatio > 0.35 && midRatio > 0.42 && botRatio > 0.38) {
-    return 'ワンピース';
-  }
-  // 足元側に強く寄っている場合
-  if (botRatio > topRatio + 0.2 && botRatio > midRatio + 0.14 && ratio <= 1.2) {
-    return 'シューズ';
-  }
-  // 下半分〜中下部に重心が寄っている場合はボトムス寄り
-  if (botRatio >= 0.25 && botRatio > topRatio + 0.08 && midRatio >= 0.22) {
+  // 下側にしっかり濃い領域が偏っているときだけボトムス候補にする
+  if (botRatio >= 0.35 && botRatio > topRatio + 0.16 && botRatio > midRatio + 0.08) {
     return 'ボトムス';
   }
-  // 全体的に濃く覆う・厚手トーンならアウター寄り
-  if (midRatio > 0.5 && topRatio > 0.42 && (visual?.brightness ?? 0.5) < 0.38) {
-    return 'アウター';
-  }
-  if (topRatio + midRatio + botRatio < 0.35) {
-    return '小物';
-  }
+  // それ以外はラック上のトップス・羽織り中心として扱う
   return 'トップス';
 }
 
