@@ -482,9 +482,10 @@ function classifyFrameByFeatures(canvas, visual) {
       const r = data[idx];
       const g = data[idx + 1];
       const b = data[idx + 2];
-      const isBg = (r > 245 && g > 245 && b > 245) || (r < 12 && g < 12 && b < 12);
+      // 床・壁・白背景・ハンガーラックの明るい部分を除外しやすくする
+      const isBg = (r > 235 && g > 235 && b > 235) || (r < 10 && g < 10 && b < 10);
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const isContent = !isBg && lum < 235;
+      const isContent = !isBg && lum < 215;
 
       if (y < h * 0.35) {
         topCount++;
@@ -503,19 +504,23 @@ function classifyFrameByFeatures(canvas, visual) {
   const midRatio = midCount ? midDark / midCount : 0;
   const botRatio = botCount ? botDark / botCount : 0;
 
-  if (botRatio > topRatio + 0.18 && botRatio > midRatio + 0.12 && ratio <= 1.25) {
-    return 'シューズ';
-  }
-  if (ratio >= 1.25 && topRatio > 0.22 && midRatio > 0.25 && botRatio > 0.2) {
+  // かなり縦長で、上〜中〜下までしっかり丈があるときだけワンピース寄りにする
+  if (ratio >= 1.55 && topRatio > 0.35 && midRatio > 0.42 && botRatio > 0.38) {
     return 'ワンピース';
   }
-  if (midRatio > 0.45 && topRatio > 0.35 && (visual?.brightness ?? 0.5) < 0.42) {
-    return 'アウター';
+  // 足元側に強く寄っている場合
+  if (botRatio > topRatio + 0.2 && botRatio > midRatio + 0.14 && ratio <= 1.2) {
+    return 'シューズ';
   }
-  if (botRatio > topRatio + 0.12 && midRatio >= 0.18) {
+  // 下半分〜中下部に重心が寄っている場合はボトムス寄り
+  if (botRatio >= 0.25 && botRatio > topRatio + 0.08 && midRatio >= 0.22) {
     return 'ボトムス';
   }
-  if (topRatio + midRatio + botRatio < 0.45) {
+  // 全体的に濃く覆う・厚手トーンならアウター寄り
+  if (midRatio > 0.5 && topRatio > 0.42 && (visual?.brightness ?? 0.5) < 0.38) {
+    return 'アウター';
+  }
+  if (topRatio + midRatio + botRatio < 0.35) {
     return '小物';
   }
   return 'トップス';
