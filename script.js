@@ -1141,15 +1141,40 @@ function ensureDressupStageMount() {
     <div id="doll-canvas" style="position:relative;width:100%;min-height:345px;border-radius:14px;background:linear-gradient(180deg,#faf7f2 0%,#efeae2 100%);overflow:hidden;display:flex;align-items:center;justify-content:center;">
       <div style="position:absolute;bottom:18px;left:50%;transform:translateX(-50%);width:154px;height:28px;border-radius:50%;background:rgba(198,184,168,0.45);"></div>
       <svg id="base-doll-svg" viewBox="0 0 220 340" width="205" height="315" aria-label="着せ替えドール" style="position:relative;z-index:1;">
-        <path d="M78 40 Q110 14 142 40 L148 98 Q110 106 72 98 Z" fill="#6b5344" />
-        <rect x="102" y="76" width="16" height="18" rx="6" fill="#f1d8c6" />
-        <circle cx="110" cy="54" r="24" fill="#f5decb" />
-        <path d="M86 50 Q98 30 112 44 Q124 30 134 50 Q122 44 110 47 Q96 44 86 50 Z" fill="#6b5344" />
-        <circle cx="101" cy="56" r="2.7" fill="#3a2e28" />
-        <circle cx="119" cy="56" r="2.7" fill="#3a2e28" />
-        <ellipse cx="95" cy="62" rx="4.6" ry="2.6" fill="#f4b6b6" opacity="0.7" />
-        <ellipse cx="125" cy="62" rx="4.6" ry="2.6" fill="#f4b6b6" opacity="0.7" />
-        <path d="M106 64 Q110 68 114 64" stroke="#6d4c41" stroke-width="1.8" fill="none" stroke-linecap="round" />
+        <!-- 後ろ髪（ふんわりボブ） -->
+        <path d="M72 56 Q70 14 110 13 Q150 14 148 56 L153 104 Q110 116 67 104 Z" fill="#7a5a48" />
+        <path d="M76 60 Q74 30 92 20" fill="none" stroke="#8d6b57" stroke-width="3" stroke-linecap="round" opacity="0.7" />
+        <!-- 首 -->
+        <rect x="102" y="74" width="16" height="20" rx="7" fill="#fbdcc8" />
+        <!-- 顔（まるっと大きめ） -->
+        <ellipse cx="110" cy="53" rx="28" ry="25" fill="#fde8d8" />
+        <!-- 前髪（ぱっつん＋ゆるく流す） -->
+        <path d="M80 52 Q78 21 110 21 Q142 21 140 52 Q134 36 122 33 Q117 41 109 34 Q96 37 80 52 Z" fill="#7a5a48" />
+        <path d="M96 27 Q108 22 122 27" fill="none" stroke="#9a7761" stroke-width="2.4" stroke-linecap="round" opacity="0.8" />
+        <!-- 目（おっきくてキラキラ） -->
+        <ellipse cx="98" cy="58" rx="5.6" ry="6.8" fill="#3b2c26" />
+        <ellipse cx="122" cy="58" rx="5.6" ry="6.8" fill="#3b2c26" />
+        <ellipse cx="98" cy="60" rx="3.6" ry="3.8" fill="#6a4a3e" opacity="0.9" />
+        <ellipse cx="122" cy="60" rx="3.6" ry="3.8" fill="#6a4a3e" opacity="0.9" />
+        <circle cx="96" cy="55.4" r="2.3" fill="#fff" />
+        <circle cx="120" cy="55.4" r="2.3" fill="#fff" />
+        <circle cx="100.2" cy="61.8" r="1.1" fill="#fff" />
+        <circle cx="124.2" cy="61.8" r="1.1" fill="#fff" />
+        <!-- まつげ -->
+        <path d="M92.2 54.2 Q91 52.8 89.6 52.6" fill="none" stroke="#3b2c26" stroke-width="1.6" stroke-linecap="round" />
+        <path d="M127.8 54.2 Q129 52.8 130.4 52.6" fill="none" stroke="#3b2c26" stroke-width="1.6" stroke-linecap="round" />
+        <path d="M92.6 51.8 Q98 49 103.4 51.8" fill="none" stroke="#3b2c26" stroke-width="1.5" stroke-linecap="round" />
+        <path d="M116.6 51.8 Q122 49 127.4 51.8" fill="none" stroke="#3b2c26" stroke-width="1.5" stroke-linecap="round" />
+        <!-- ほっぺ -->
+        <ellipse cx="88" cy="68" rx="6.4" ry="3.8" fill="#ffb1bb" opacity="0.7" />
+        <ellipse cx="132" cy="68" rx="6.4" ry="3.8" fill="#ffb1bb" opacity="0.7" />
+        <!-- 鼻と口 -->
+        <circle cx="110" cy="64.6" r="0.9" fill="#e8b49d" />
+        <path d="M104.6 70 Q107.3 74.4 110 70.4 Q112.7 74.4 115.4 70" fill="none" stroke="#d9626c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        <!-- リボン -->
+        <path d="M89 29 L75 21 Q72 29 75 37 Z" fill="#f78fb3" stroke="#e0709a" stroke-width="1.2" stroke-linejoin="round" />
+        <path d="M89 29 L103 21 Q106 29 103 37 Z" fill="#f78fb3" stroke="#e0709a" stroke-width="1.2" stroke-linejoin="round" />
+        <circle cx="89" cy="29" r="3.6" fill="#ffc2d6" stroke="#e0709a" stroke-width="1.2" />
         <path id="doll-torso" d="M76 96 Q110 88 144 96 L152 178 Q110 186 68 178 Z" fill="#e8dfd5" />
         <path d="M74 100 L48 168 L62 174 L84 116 Z" fill="#f5decb" />
         <path d="M146 100 L172 168 L158 174 L136 116 Z" fill="#f5decb" />
