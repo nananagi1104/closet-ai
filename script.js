@@ -433,7 +433,16 @@ $('#generate-outfit').addEventListener('click', async () => {
       <button class="primary-button save-outfit" id="save-outfit" style="margin-top:14px;">このコーデをカレンダーに保存</button>
     </div>
   `;
-
+const rerollBtn = document.createElement('button');
+  rerollBtn.type = 'button';
+  rerollBtn.className = 'secondary-button';
+  rerollBtn.textContent = '別の組み合わせを試す';
+  rerollBtn.style.marginTop = '8px';
+  rerollBtn.style.marginLeft = '8px';
+  rerollBtn.addEventListener('click', () => {
+    $('#generate-outfit')?.click();
+  });
+  $('#save-outfit')?.insertAdjacentElement('afterend', rerollBtn);
   $('#save-outfit').addEventListener('click', () => {
     const key = dateKey(new Date());
     plans[key] = {
@@ -1046,14 +1055,14 @@ function applyDollStyle() {
   if (!torso || !legL || !legR) return;
 
   if (dollMannequinMode) {
-    torso.setAttribute('fill', '#c8c2ba');
-    legL.setAttribute('fill', '#bdb7af');
-    legR.setAttribute('fill', '#bdb7af');
+    torso.setAttribute('fill', '#c9c2b8');
+    legL.setAttribute('fill', '#bdb6ac');
+    legR.setAttribute('fill', '#bdb6ac');
     if (btn) btn.textContent = 'ドール：マネキン風';
   } else {
-    torso.setAttribute('fill', '#dfd7ce');
-    legL.setAttribute('fill', '#d8cec3');
-    legR.setAttribute('fill', '#d8cec3');
+    torso.setAttribute('fill', '#e8dfd5');
+    legL.setAttribute('fill', '#dfd5ca');
+    legR.setAttribute('fill', '#dfd5ca');
     if (btn) btn.textContent = 'ドール：ソフト風';
   }
 }
@@ -1070,26 +1079,26 @@ function getLayerSlotStyle(category, index) {
         top: '76px',
         left: '50%',
         transform: 'translateX(-50%)',
-        width: '128px',
-        height: '116px',
+        width: '124px',
+        height: '112px',
         zIndex: 4
       };
     case 'トップス':
       return {
-        top: '88px',
+        top: '90px',
         left: '50%',
         transform: 'translateX(-50%)',
-        width: '108px',
-        height: '96px',
+        width: '104px',
+        height: '92px',
         zIndex: 3
       };
     case 'ワンピース':
       return {
-        top: '90px',
+        top: '92px',
         left: '50%',
         transform: 'translateX(-50%)',
-        width: '116px',
-        height: '168px',
+        width: '112px',
+        height: '164px',
         zIndex: 3
       };
     case 'ボトムス':
@@ -1097,33 +1106,33 @@ function getLayerSlotStyle(category, index) {
         top: '176px',
         left: '50%',
         transform: 'translateX(-50%)',
-        width: '114px',
-        height: '112px',
+        width: '110px',
+        height: '108px',
         zIndex: 2
       };
     case 'バッグ':
       return {
-        top: '132px',
+        top: '136px',
         right: '14px',
-        width: '68px',
-        height: '68px',
+        width: '62px',
+        height: '62px',
         zIndex: 5
       };
     case 'シューズ':
       return {
-        bottom: '12px',
+        bottom: '22px',
         left: '50%',
         transform: 'translateX(-50%)',
-        width: '124px',
-        height: '54px',
+        width: '118px',
+        height: '48px',
         zIndex: 2
       };
     default:
       return {
         top: `${96 + index * 34}px`,
-        left: '16px',
-        width: '62px',
-        height: '62px',
+        left: '14px',
+        width: '58px',
+        height: '58px',
         zIndex: 3
       };
   }
@@ -1131,28 +1140,31 @@ function getLayerSlotStyle(category, index) {
 
 function renderDressupDoll(outfitList = []) {
   const layersEl = $('#doll-layers');
+  const calloutsEl = $('#doll-callouts');
   const togglesEl = $('#doll-layer-toggles');
   const hintEl = $('#doll-hint');
   if (!layersEl) return;
 
   const list = Array.isArray(outfitList) ? outfitList : [];
   layersEl.innerHTML = '';
+  if (calloutsEl) calloutsEl.innerHTML = '';
 
   if (!list.length) {
     if (togglesEl) togglesEl.innerHTML = '';
-    if (hintEl) hintEl.textContent = 'コーデを提案すると、選んだ服がドールにパッと着せられるよ。';
+    if (hintEl) hintEl.textContent = '「コーデを提案して」を押すと、AIが選んだ服をドールにパッと着せるよ。';
     return;
   }
 
-  list.forEach((item, idx) => {
-    if (hiddenDollCategories.has(item.category)) return;
+  const visibleItems = list.filter(item => !hiddenDollCategories.has(item.category));
+
+  visibleItems.forEach((item, idx) => {
     const slot = getLayerSlotStyle(item.category, idx);
     const card = document.createElement('div');
     card.title = `${item.category}：${item.name}`;
     card.style.position = 'absolute';
-    card.style.borderRadius = '10px';
+    card.style.borderRadius = '12px';
     card.style.overflow = 'hidden';
-    card.style.border = '2px solid rgba(255,255,255,0.92)';
+    card.style.border = '2px solid rgba(255,255,255,0.95)';
     card.style.boxShadow = '0 6px 14px rgba(0,0,0,0.12)';
     card.style.background = '#fff';
     card.style.transition = 'transform 0.2s ease, opacity 0.2s ease';
@@ -1183,6 +1195,30 @@ function renderDressupDoll(outfitList = []) {
     layersEl.appendChild(card);
   });
 
+  if (calloutsEl) {
+    const topPiece = visibleItems.find(x => x.category === 'トップス' || x.category === 'ワンピース' || x.category === 'アウター');
+    const botPiece = visibleItems.find(x => x.category === 'ボトムス' || x.category === 'シューズ');
+
+    const topRow = document.createElement('div');
+    topRow.style.display = 'flex';
+    topRow.style.justifyContent = 'flex-start';
+    topRow.style.marginTop = '82px';
+    if (topPiece) {
+      topRow.innerHTML = `<div style="max-width:110px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.92);border:1px solid #e5dfd5;box-shadow:0 2px 8px rgba(0,0,0,0.05);font-size:10px;line-height:1.35;"><strong>${escapeHTML(topPiece.category)}</strong><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(topPiece.name)}</div></div>`;
+    }
+
+    const botRow = document.createElement('div');
+    botRow.style.display = 'flex';
+    botRow.style.justifyContent = 'flex-start';
+    botRow.style.marginBottom = '44px';
+    if (botPiece) {
+      botRow.innerHTML = `<div style="max-width:110px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.92);border:1px solid #e5dfd5;box-shadow:0 2px 8px rgba(0,0,0,0.05);font-size:10px;line-height:1.35;"><strong>${escapeHTML(botPiece.category)}</strong><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(botPiece.name)}</div></div>`;
+    }
+
+    calloutsEl.appendChild(topRow);
+    calloutsEl.appendChild(botRow);
+  }
+
   if (togglesEl) {
     togglesEl.innerHTML = list.map(item => {
       const active = !hiddenDollCategories.has(item.category);
@@ -1203,7 +1239,7 @@ function renderDressupDoll(outfitList = []) {
   }
 
   if (hintEl) {
-    hintEl.textContent = '各カテゴリーボタンを押すと、着せる/脱がせるを切り替えられるよ。';
+    hintEl.textContent = '✓ボタンを押すとアイテムの着脱を切り替えられるよ。';
   }
 }
 
