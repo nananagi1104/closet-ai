@@ -108,3 +108,244 @@ async function updateWeatherPill() {
   }
 }
 updateWeatherPill();
+// --- Supabase Auth + Nickname & Age ---
+const SUPABASE_URL = 'https://yjpzwuvmkdrusmwzdjyo.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_Dnq3_tUR5TytTXQCdsq19g_2nryU1FE';
+const NICKNAME_STORAGE_KEY = 'coordia-nickname';
+const AGE_STORAGE_KEY = 'coordia-age';
+
+const supabaseClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_KEY);
+const authDialog = $('#auth-dialog');
+let authMode = 'login'; // 'login' or 'signup'
+let currentUser = null;
+let currentNickname = localStorage.getItem(NICKNAME_STORAGE_KEY) || '';
+let currentAge = localStorage.getItem(AGE_STORAGE_KEY) || '';
+
+const USER_ICON_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M20 21a8 8 0 0 0-16 0"></path></svg>';
+
+function getNicknameInitial(name) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return '';
+
+  const first = trimmed[0];
+  if (/[a-zA-Z]/.test(first)) {
+    return first.toUpperCase();
+  }
+
+  const kanaMap = [
+    { chars: 'あいうえおぁぃぅぇぉァィゥェオヴ', initial: 'A' },
+    { chars: 'かきくけこがぎぐげごカキクケコガギグゲゴ', initial: 'K' },
+    { chars: 'さしすせそざじずぜぞサシスセソザジズゼゾ', initial: 'S' },
+    { chars: 'たちつてとだぢづでどっタチツテトダヂヅデドッ', initial: 'T' },
+    { chars: 'なにぬねのナニヌネノ', initial: 'N' },
+    { chars: 'はひふへほばびぶべぼぱぴぷぺぽハヒフヘホバビブベボパピプペポ', initial: 'H' },
+    { chars: 'まみむめもマミムメモ', initial: 'M' },
+    { chars: 'やゆよゃゅょヤユヨャュョ', initial: 'Y' },
+    { chars: 'らりるれろラリルレロ', initial: 'R' },
+    { chars: 'わをんゎワヲンヮ', initial: 'W' }
+  ];
+
+  for (const group of kanaMap) {
+    if (group.chars.includes(first)) {
+      return group.initial;
+    }
+  }
+
+  return first.toUpperCase();
+}
+
+function syncUserMetadata(user) {
+  if (!user) return;
+  const meta = user.user_metadata || {};
+  if (!currentNickname && meta.nickname) {
+    currentNickname = String(meta.nickname);
+    localStorage.setItem(NICKNAME_STORAGE_KEY, currentNickname);
+  }
+  if (!currentAge && meta.age !== undefined && meta.age !== null && meta.age !== '') {
+    currentAge = String(meta.age);
+    localStorage.setItem(AGE_STORAGE_KEY, currentAge);
+  }
+}
+
+function updateAuthUI() {
+  const profileBtn = $('.profile-button');
+  const sideBottom = $('.sidebar-bottom');
+
+  const displayName = currentNickname || (currentUser?.user_metadata?.nickname) || '';
+  const ageValue = currentAge || (currentUser?.user_metadata?.age ?? '');
+  const initial = displayName
+    ? getNicknameInitial(displayName)
+    : (currentUser?.email ? currentUser.email.slice(0, 1).toUpperCase() : '');
+
+  if (currentUser || displayName) {
+    if (profileBtn) {
+      profileBtn.textContent = initial || 'U';
+      const agePart = ageValue ? ` / ${ageValue}歳` : '';
+      profileBtn.title = currentUser
+        ? `${displayName || currentUser.email}${agePart} としてログイン中（クリックでログアウト）`
+        : `ニックネーム: ${displayName}${agePart}`;
+    }
+    if (sideBottom) {
+      const titleEl = sideBottom.querySelector('strong');
+      if (titleEl && displayName) {
+        titleEl.textContent = displayName;
+      }
+
+      let badge = $('#auth-status-bar');
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.id = 'auth-status-bar';
+        badge.style.marginTop = '8px';
+        badge.style.fontSize = '12px';
+        sideBottom.parentElement.insertBefore(badge, sideBottom.nextSibling);
+      }
+
+      const parts = [];
+      if (displayName) parts.push(`${displayName}（${initial}）`);
+      if (ageValue) parts.push(`${ageValue}歳`);
+      if (!parts.length && currentUser?.email) parts.push(currentUser.email);
+
+      const logoutHtml = currentUser
+        ? ' <button type="button" id="logout-btn" class="secondary-button" style="padding:4px 8px;font-size:12px;margin-left:6px;">ログアウト</button>'
+        : '';
+
+      badge.innerHTML = `<span style="opacity:0.8;">${escapeHTML(parts.join('・'))}</span>${logoutHtml}`;
+      $('#logout-btn')?.addEventListener('click', async () => {
+        if (!supabaseClient) return;
+        await supabaseClient.auth.signOut();
+      });
+    }
+  } else {
+    if (profileBtn) {
+      profileBtn.innerHTML = USER_ICON_SVG;
+      profileBtn.title = 'ログイン / 新規登録';
+    }
+    const titleEl = sideBottom?.querySelector('strong');
+    if (titleEl) titleEl.textContent = 'My wardrobe';
+    const badge = $('#auth-status-bar');
+    if (badge) badge.remove();
+  }
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const isSignup = mode === 'signup';
+  $('#auth-modal-title').textContent = isSignup ? '新規アカウント登録' : 'ログイン';
+  $('#auth-submit').textContent = isSignup ? '登録する' : 'ログインする';
+  $('#auth-message').textContent = '';
+  $('#mode-login')?.classList.toggle('active', !isSignup);
+  $('#mode-signup')?.classList.toggle('active', isSignup);
+}
+
+function openAuthModal(mode = 'login') {
+  if (!supabaseClient) {
+    alert('Supabaseライブラリの読み込みに失敗しました。通信環境を確認してね。');
+    return;
+  }
+  $('#auth-form')?.reset();
+  if ($('#auth-nickname') && currentNickname) {
+    $('#auth-nickname').value = currentNickname;
+  }
+  if ($('#auth-age') && currentAge) {
+    $('#auth-age').value = currentAge;
+  }
+  setAuthMode(mode);
+  authDialog?.showModal();
+}
+
+$('.profile-button')?.addEventListener('click', () => {
+  if (currentUser) {
+    const ok = confirm(`${currentNickname || currentUser.email} からログアウトする？`);
+    if (ok && supabaseClient) supabaseClient.auth.signOut();
+  } else {
+    openAuthModal('login');
+  }
+});
+
+$('#close-auth')?.addEventListener('click', () => authDialog?.close());
+$('#mode-login')?.addEventListener('click', () => setAuthMode('login'));
+$('#mode-signup')?.addEventListener('click', () => setAuthMode('signup'));
+
+$('#auth-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!supabaseClient) return;
+
+  const nickname = ($('#auth-nickname')?.value || '').trim();
+  const rawAge = ($('#auth-age')?.value || '').trim();
+  const parsedAge = rawAge ? Number(rawAge) : null;
+  const age = parsedAge && Number.isFinite(parsedAge) ? Math.round(parsedAge) : null;
+  const email = $('#auth-email').value.trim();
+  const password = $('#auth-password').value;
+  const msgEl = $('#auth-message');
+  const submitBtn = $('#auth-submit');
+
+  if (nickname) {
+    currentNickname = nickname;
+    localStorage.setItem(NICKNAME_STORAGE_KEY, nickname);
+  }
+  if (age !== null) {
+    currentAge = String(age);
+    localStorage.setItem(AGE_STORAGE_KEY, currentAge);
+  }
+
+  const metadata = {};
+  if (nickname) metadata.nickname = nickname;
+  if (age !== null) metadata.age = age;
+
+  msgEl.textContent = '処理中...';
+  submitBtn.disabled = true;
+
+  try {
+    if (authMode === 'signup') {
+      const { data, error } = await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: window.location.origin + window.location.pathname,
+          data: metadata
+        }
+      });
+      if (error) throw error;
+      updateAuthUI();
+      if (data.session) {
+        msgEl.textContent = '登録してログインしたよ！';
+        setTimeout(() => authDialog?.close(), 700);
+      } else {
+        msgEl.textContent = '確認メールを送ったよ！メール内のリンクを押してからログインしてね。';
+      }
+    } else {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email,
+        password
+      });
+      if (error) throw error;
+      if (data?.user && Object.keys(metadata).length > 0) {
+        await supabaseClient.auth.updateUser({ data: metadata });
+      }
+      syncUserMetadata(data?.user);
+      updateAuthUI();
+      msgEl.textContent = 'ログインできたよ！';
+      setTimeout(() => authDialog?.close(), 600);
+    }
+  } catch (err) {
+    msgEl.textContent = `エラー: ${err.message || '認証に失敗しました'}`;
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+if (supabaseClient) {
+  supabaseClient.auth.getSession().then(({ data }) => {
+    currentUser = data?.session?.user || null;
+    syncUserMetadata(currentUser);
+    updateAuthUI();
+  });
+
+  supabaseClient.auth.onAuthStateChange((_event, session) => {
+    currentUser = session?.user || null;
+    syncUserMetadata(currentUser);
+    updateAuthUI();
+  });
+} else {
+  updateAuthUI();
+}
