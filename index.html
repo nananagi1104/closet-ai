@@ -48,6 +48,19 @@
         <div class="inspo-intro"><div><h2>Save the looks you love.</h2><p>お気に入りのコーデ写真や、参考にしたいスタイルを保存しよう。</p></div><label class="primary-button upload-inspo">＋ 写真を追加<input type="file" id="inspo-upload" accept="image/*" hidden /></label></div>
         <div class="inspo-grid" id="inspo-grid"></div><div class="empty-state" id="inspo-empty"><div class="empty-icon">♡</div><h3>インスピレーションを集めよう</h3><p>好きなコーデの画像を追加すると、ここに保存されるよ。</p></div>
       </section>
+      <div id="pro-upsell-banner" style="display:none; margin-top:20px; padding:12px 16px; border:1px solid #ddd; border-radius:12px; background:#fff; align-items:center; justify-content:space-between; gap:12px;">
+        <div>
+          <strong style="font-size:14px;">COORDIA Plus（月額300円）</strong>
+          <div style="font-size:12px; opacity:0.75;">AIコーデ提案やクローゼット活用をもっと快適に。18歳以上向けプランのご案内。</div>
+        </div>
+        <button type="button" class="primary-button" id="open-pro-modal">詳しく見る</button>
+      </div>
+
+      <div id="ad-strip" role="region" aria-label="広告枠" style="margin-top:16px; padding:6px 12px; border:1px dashed #ccc; border-radius:8px; background:#faf9f7; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; opacity:0.8;">
+        <span>AD</span>
+        <span id="ad-strip-text">スポンサー枠（ここに広告バナーを表示できます）</span>
+        <span style="opacity:0.65;">PR</span>
+      </div>
     </main>
   </div>
 
@@ -85,10 +98,11 @@
       <input id="auth-nickname" type="text" maxlength="20" placeholder="例：ゆな / Yuna" />
     </label>
 
-    <label>年齢
-      <input id="auth-age" type="number" min="1" max="120" placeholder="例：20" />
+   <label>生年月日（一度登録すると変更できません）
+      <input id="auth-birthdate" type="date" max="2026-12-11" />
     </label>
-    
+    <p class="hint" id="age-status-note" aria-live="polite"></p>
+
     <label>メールアドレス
       <input id="auth-email" type="email" placeholder="example@email.com" required />
     </label>
@@ -102,5 +116,23 @@
   </form>
 </dialog>
   <script src="script.js"></script>
+  <dialog id="pro-dialog" class="modal">
+  <div>
+    <div class="modal-head">
+      <div>
+        <p class="eyebrow">COORDIA PLUS</p>
+        <h2>月額300円プランのご案内</h2>
+      </div>
+      <button type="button" class="close-button" id="close-pro">×</button>
+    </div>
+    <p style="font-size:14px; line-height:1.6;">
+      18歳以上の方を対象としたプランの案内画面だよ。<br>
+      ・AIスタイリスト機能の拡張<br>
+      ・お気に入りコーデやアイテム管理の快適化<br>
+      ※現在はデモ版のため、実際の決済はまだつながっていないよ。
+    </p>
+    <button type="button" class="primary-button full-button" id="confirm-pro-interest">プランに興味あり（デモ）</button>
+  </div>
+</dialog>
 </body>
 </html>

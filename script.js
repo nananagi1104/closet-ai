@@ -108,18 +108,19 @@ async function updateWeatherPill() {
   }
 }
 updateWeatherPill();
-// --- Supabase Auth + Nickname & Age ---
+// --- Supabase Auth + Locked Birthdate + Age Gate + Upsell + Thin Ad Bar ---
 const SUPABASE_URL = 'https://yjpzwuvmkdrusmwzdjyo.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Dnq3_tUR5TytTXQCdsq19g_2nryU1FE';
 const NICKNAME_STORAGE_KEY = 'coordia-nickname';
-const AGE_STORAGE_KEY = 'coordia-age';
+const BIRTHDATE_STORAGE_KEY = 'coordia-birthdate';
 
 const supabaseClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_KEY);
 const authDialog = $('#auth-dialog');
+const proDialog = $('#pro-dialog');
 let authMode = 'login'; // 'login' or 'signup'
 let currentUser = null;
 let currentNickname = localStorage.getItem(NICKNAME_STORAGE_KEY) || '';
-let currentAge = localStorage.getItem(AGE_STORAGE_KEY) || '';
+let currentBirthdate = localStorage.getItem(BIRTHDATE_STORAGE_KEY) || '';
 
 const USER_ICON_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M20 21a8 8 0 0 0-16 0"></path></svg>';
 
@@ -154,6 +155,20 @@ function getNicknameInitial(name) {
   return first.toUpperCase();
 }
 
+function calcAgeFromBirthdate(birthStr) {
+  if (!birthStr) return null;
+  const parts = String(birthStr).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  const [year, month, day] = parts;
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  const mDiff = today.getMonth() + 1 - month;
+  if (mDiff < 0 || (mDiff === 0 && today.getDate() < day)) {
+    age -= 1;
+  }
+  return age >= 0 ? age : null;
+}
+
 function syncUserMetadata(user) {
   if (!user) return;
   const meta = user.user_metadata || {};
@@ -161,9 +176,55 @@ function syncUserMetadata(user) {
     currentNickname = String(meta.nickname);
     localStorage.setItem(NICKNAME_STORAGE_KEY, currentNickname);
   }
-  if (!currentAge && meta.age !== undefined && meta.age !== null && meta.age !== '') {
-    currentAge = String(meta.age);
-    localStorage.setItem(AGE_STORAGE_KEY, currentAge);
+  if (!currentBirthdate && meta.birthdate) {
+    currentBirthdate = String(meta.birthdate);
+    localStorage.setItem(BIRTHDATE_STORAGE_KEY, currentBirthdate);
+  }
+}
+
+function syncBirthdateInputLock() {
+  const birthInput = $('#auth-birthdate');
+  const noteEl = $('#age-status-note');
+  if (!birthInput) return;
+
+  const lockedBirthdate = currentBirthdate || (currentUser?.user_metadata?.birthdate || '');
+  if (lockedBirthdate) {
+    birthInput.value = lockedBirthdate;
+    birthInput.disabled = true;
+    const age = calcAgeFromBirthdate(lockedBirthdate);
+    if (noteEl) {
+      if (age !== null) {
+        noteEl.textContent = `生年月日は登録済みのため変更できません（現在 ${age}歳 / ${age >= 18 ? '18歳以上' : '18歳未満'}）`;
+      } else {
+        noteEl.textContent = '生年月日は登録済みのため変更できません。';
+      }
+    }
+  } else {
+    birthInput.disabled = false;
+    if (noteEl) {
+      noteEl.textContent = '※生年月日を登録すると、後から変更できなくなります。';
+    }
+  }
+}
+
+function updateAgeFeatures(age) {
+  const upsellBanner = $('#pro-upsell-banner');
+  const adText = $('#ad-strip-text');
+  const isAdult = age !== null && age >= 18;
+  const isMinor = age !== null && age < 18;
+
+  if (upsellBanner) {
+    upsellBanner.style.display = isAdult ? 'flex' : 'none';
+  }
+
+  if (adText) {
+    if (isMinor) {
+      adText.textContent = '18歳未満向け表示：一般向けの安心な案内・広告枠';
+    } else if (isAdult) {
+      adText.textContent = 'おすすめ枠：ファッション・コーディネート関連の案内（PR）';
+    } else {
+      adText.textContent = 'スポンサー枠（ここに広告バナーを表示できます）';
+    }
   }
 }
 
@@ -172,7 +233,8 @@ function updateAuthUI() {
   const sideBottom = $('.sidebar-bottom');
 
   const displayName = currentNickname || (currentUser?.user_metadata?.nickname) || '';
-  const ageValue = currentAge || (currentUser?.user_metadata?.age ?? '');
+  const birthValue = currentBirthdate || (currentUser?.user_metadata?.birthdate || '');
+  const ageValue = calcAgeFromBirthdate(birthValue);
   const initial = displayName
     ? getNicknameInitial(displayName)
     : (currentUser?.email ? currentUser.email.slice(0, 1).toUpperCase() : '');
@@ -180,7 +242,7 @@ function updateAuthUI() {
   if (currentUser || displayName) {
     if (profileBtn) {
       profileBtn.textContent = initial || 'U';
-      const agePart = ageValue ? ` / ${ageValue}歳` : '';
+      const agePart = ageValue !== null ? ` / ${ageValue}歳` : '';
       profileBtn.title = currentUser
         ? `${displayName || currentUser.email}${agePart} としてログイン中（クリックでログアウト）`
         : `ニックネーム: ${displayName}${agePart}`;
@@ -202,7 +264,7 @@ function updateAuthUI() {
 
       const parts = [];
       if (displayName) parts.push(`${displayName}（${initial}）`);
-      if (ageValue) parts.push(`${ageValue}歳`);
+      if (ageValue !== null) parts.push(`${ageValue}歳${ageValue < 18 ? '・18歳未満' : ''}`);
       if (!parts.length && currentUser?.email) parts.push(currentUser.email);
 
       const logoutHtml = currentUser
@@ -225,6 +287,8 @@ function updateAuthUI() {
     const badge = $('#auth-status-bar');
     if (badge) badge.remove();
   }
+
+  updateAgeFeatures(ageValue);
 }
 
 function setAuthMode(mode) {
@@ -235,6 +299,7 @@ function setAuthMode(mode) {
   $('#auth-message').textContent = '';
   $('#mode-login')?.classList.toggle('active', !isSignup);
   $('#mode-signup')?.classList.toggle('active', isSignup);
+  syncBirthdateInputLock();
 }
 
 function openAuthModal(mode = 'login') {
@@ -245,9 +310,6 @@ function openAuthModal(mode = 'login') {
   $('#auth-form')?.reset();
   if ($('#auth-nickname') && currentNickname) {
     $('#auth-nickname').value = currentNickname;
-  }
-  if ($('#auth-age') && currentAge) {
-    $('#auth-age').value = currentAge;
   }
   setAuthMode(mode);
   authDialog?.showModal();
@@ -266,31 +328,50 @@ $('#close-auth')?.addEventListener('click', () => authDialog?.close());
 $('#mode-login')?.addEventListener('click', () => setAuthMode('login'));
 $('#mode-signup')?.addEventListener('click', () => setAuthMode('signup'));
 
+$('#open-pro-modal')?.addEventListener('click', () => {
+  const ageValue = calcAgeFromBirthdate(currentBirthdate || currentUser?.user_metadata?.birthdate || '');
+  if (ageValue !== null && ageValue < 18) {
+    alert('18歳未満の方は課金プランをご利用いただけません。');
+    return;
+  }
+  proDialog?.showModal();
+});
+$('#close-pro')?.addEventListener('click', () => proDialog?.close());
+$('#confirm-pro-interest')?.addEventListener('click', () => {
+  alert('デモ版のため決済は行われません。気になる機能として記録したよ！');
+  proDialog?.close();
+});
+
 $('#auth-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!supabaseClient) return;
 
   const nickname = ($('#auth-nickname')?.value || '').trim();
-  const rawAge = ($('#auth-age')?.value || '').trim();
-  const parsedAge = rawAge ? Number(rawAge) : null;
-  const age = parsedAge && Number.isFinite(parsedAge) ? Math.round(parsedAge) : null;
+  const lockedBirthdate = currentBirthdate || (currentUser?.user_metadata?.birthdate || '');
+  const inputBirthdate = ($('#auth-birthdate')?.value || '').trim();
+  const birthdate = lockedBirthdate || inputBirthdate;
   const email = $('#auth-email').value.trim();
   const password = $('#auth-password').value;
   const msgEl = $('#auth-message');
   const submitBtn = $('#auth-submit');
 
+  if (!birthdate) {
+    msgEl.textContent = '生年月日を入力してね（一度登録すると変更できません）。';
+    return;
+  }
+
   if (nickname) {
     currentNickname = nickname;
     localStorage.setItem(NICKNAME_STORAGE_KEY, nickname);
   }
-  if (age !== null) {
-    currentAge = String(age);
-    localStorage.setItem(AGE_STORAGE_KEY, currentAge);
+  if (birthdate && !lockedBirthdate) {
+    currentBirthdate = birthdate;
+    localStorage.setItem(BIRTHDATE_STORAGE_KEY, birthdate);
   }
 
   const metadata = {};
   if (nickname) metadata.nickname = nickname;
-  if (age !== null) metadata.age = age;
+  if (birthdate) metadata.birthdate = birthdate;
 
   msgEl.textContent = '処理中...';
   submitBtn.disabled = true;
@@ -306,6 +387,7 @@ $('#auth-form')?.addEventListener('submit', async (e) => {
         }
       });
       if (error) throw error;
+      syncBirthdateInputLock();
       updateAuthUI();
       if (data.session) {
         msgEl.textContent = '登録してログインしたよ！';
@@ -323,6 +405,7 @@ $('#auth-form')?.addEventListener('submit', async (e) => {
         await supabaseClient.auth.updateUser({ data: metadata });
       }
       syncUserMetadata(data?.user);
+      syncBirthdateInputLock();
       updateAuthUI();
       msgEl.textContent = 'ログインできたよ！';
       setTimeout(() => authDialog?.close(), 600);
@@ -338,14 +421,17 @@ if (supabaseClient) {
   supabaseClient.auth.getSession().then(({ data }) => {
     currentUser = data?.session?.user || null;
     syncUserMetadata(currentUser);
+    syncBirthdateInputLock();
     updateAuthUI();
   });
 
   supabaseClient.auth.onAuthStateChange((_event, session) => {
     currentUser = session?.user || null;
     syncUserMetadata(currentUser);
+    syncBirthdateInputLock();
     updateAuthUI();
   });
 } else {
+  syncBirthdateInputLock();
   updateAuthUI();
 }
