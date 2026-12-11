@@ -45,230 +45,6 @@ $('#prev-month').addEventListener('click',()=>{calendarDate.setMonth(calendarDat
 function openDay(key){selectedDate=key;const [y,m,d]=key.split('-');$('#selected-day-title').textContent=`${Number(m)}月${Number(d)}日の予定`;$('#day-note').value=plans[key]?.note||'';$('#day-outfit').innerHTML='<option value="">コーデを選択（任意）</option>'+items.map(it=>`<option value="${it.id}">${escapeHTML(it.name)}</option>`).join('');$('#day-outfit').value=plans[key]?.itemId||'';$('#day-dialog').showModal();}
 $('#close-day').addEventListener('click',()=>$('#day-dialog').close());$('#day-form').addEventListener('submit',e=>{e.preventDefault();plans[selectedDate]={note:$('#day-note').value,itemId:$('#day-outfit').value};write('closet-ai-plans',plans);$('#day-dialog').close();renderCalendar();});
 
-// --- Image Feature Extraction & Smart Outfit AI ---
-const itemVisualCache = new Map();
-
-function rgbToHsl(r, g, b) {
-  r /= 255;
-  g /= 255;
-  b /= 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  let h = 0;
-  let s = 0;
-  const l = (max + min) / 2;
-
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    switch (max) {
-      case r:
-        h = (g - b) / d + (g < b ? 6 : 0);
-        break;
-      case g:
-        h = (b - r) / d + 2;
-        break;
-      case b:
-        h = (r - g) / d + 4;
-        break;
-    }
-    h *= 60;
-  }
-  return { h, s, l };
-}
-
-function classifyColorFromHsl(h, s, l) {
-  if (l < 0.16) return 'ブラック';
-  if (l > 0.86 && s < 0.22) return 'ホワイト';
-  if (s < 0.16) return l > 0.52 ? 'ライトグレー' : 'グレー';
-  if (h >= 18 && h < 45 && l < 0.55) return 'ブラウン';
-  if (h >= 35 && h < 65 && l >= 0.55) return 'ベージュ';
-  if (h < 20 || h >= 340) return l > 0.72 ? 'ピンク' : 'レッド';
-  if (h >= 20 && h < 45) return 'オレンジ';
-  if (h >= 45 && h < 70) return 'イエロー';
-  if (h >= 70 && h < 165) return 'グリーン';
-  if (h >= 165 && h < 255) return 'ブルー';
-  return 'パープル';
-}
-
-function extractVisualFeaturesFromImageSrc(src) {
-  return new Promise((resolve) => {
-    const fallback = {
-      colorLabel: '',
-      brightness: 0.55,
-      saturation: 0.25,
-      vibeScores: { カジュアル: 0.6, きれいめ: 0.6, ガーリー: 0.5, 大人っぽく: 0.5, リラックス: 0.6 }
-    };
-    if (!src) return resolve(fallback);
-
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const size = 36;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, size, size);
-        const { data } = ctx.getImageData(0, 0, size, size);
-
-        let rSum = 0, gSum = 0, bSum = 0, count = 0;
-        let satSum = 0, brightSum = 0;
-        const colorBuckets = new Map();
-
-        for (let i = 0; i < data.length; i += 4) {
-          const a = data[i + 3];
-          if (a < 128) continue;
-          const r = data[i];
-          const g = data[i + 1];
-          const b = data[i + 2];
-          // 白背景の余白が多すぎるピクセルを少し抑える
-          if (r > 246 && g > 246 && b > 246) continue;
-
-          rSum += r;
-          gSum += g;
-          bSum += b;
-          const { h, s, l } = rgbToHsl(r, g, b);
-          satSum += s;
-          brightSum += l;
-          const cName = classifyColorFromHsl(h, s, l);
-          colorBuckets.set(cName, (colorBuckets.get(cName) || 0) + 1);
-          count++;
-        }
-
-        if (count === 0) return resolve(fallback);
-
-        const brightness = brightSum / count;
-        const saturation = satSum / count;
-        let topColor = '';
-        let topCount = 0;
-        for (const [k, v] of colorBuckets.entries()) {
-          if (v > topCount) {
-            topCount = v;
-            topColor = k;
-          }
-        }
-
-        const isDark = brightness < 0.35;
-        const isLight = brightness > 0.68;
-        const isMuted = saturation < 0.28;
-
-        const vibeScores = {
-          きれいめ: (isMuted ? 0.3 : 0.05) + (brightness >= 0.35 && brightness <= 0.8 ? 0.25 : 0.1) + 0.45,
-          大人っぽく: (isDark ? 0.35 : 0.05) + (isMuted ? 0.25 : 0.05) + 0.4,
-          ガーリー: (isLight ? 0.3 : 0.05) + (['ピンク', 'ホワイト', 'ベージュ', 'レッド'].includes(topColor) ? 0.25 : 0.05) + 0.35,
-          カジュアル: (saturation >= 0.18 ? 0.2 : 0.1) + (['ブルー', 'グリーン', 'ホワイト', 'グレー', 'ブラック'].includes(topColor) ? 0.2 : 0.1) + 0.45,
-          リラックス: (isLight || isMuted ? 0.25 : 0.1) + 0.5
-        };
-
-        resolve({
-          colorLabel: topColor,
-          brightness,
-          saturation,
-          vibeScores
-        });
-      } catch {
-        resolve(fallback);
-      }
-    };
-    img.onerror = () => resolve(fallback);
-    img.src = src;
-  });
-}
-
-async function enrichItemsWithVisualFeatures(targetItems) {
-  const enriched = [];
-  for (const item of targetItems) {
-    const cacheKey = `${item.id}_${item.image?.slice(0, 40) || ''}`;
-    let visual = itemVisualCache.get(cacheKey);
-    if (!visual) {
-      visual = await extractVisualFeaturesFromImageSrc(item.image);
-      itemVisualCache.set(cacheKey, visual);
-    }
-    const effectiveColor = (item.color || '').trim() || visual.colorLabel || 'ニュートラル';
-    enriched.push({
-      ...item,
-      effectiveColor,
-      visual
-    });
-  }
-  return enriched;
-}
-
-function parseCurrentTempFromPill() {
-  const text = $('.weather-pill')?.textContent || '';
-  const match = text.match(/(-?\d+)\s*°/);
-  return match ? Number(match[1]) : null;
-}
-
-function scorePiece(piece, { mood, occasion, weather, tempC }) {
-  let score = 50;
-  const v = piece.visual || {};
-  const vibes = v.vibeScores || {};
-  const bright = v.brightness ?? 0.55;
-  const colorText = `${piece.name || ''} ${piece.effectiveColor || ''}`;
-
-  if (mood !== 'おまかせ' && vibes[mood] !== undefined) {
-    score += vibes[mood] * 30;
-  } else {
-    score += 12;
-  }
-
-  if (occasion === 'きれいめ・お仕事' || occasion === 'デート') {
-    score += (vibes['きれいめ'] || 0.5) * 14 + (vibes['大人っぽく'] || 0.5) * 10;
-  } else if (occasion === '大学・通学' || occasion === '友達と遊ぶ') {
-    score += (vibes['カジュアル'] || 0.5) * 14 + (vibes['リラックス'] || 0.5) * 8;
-  } else if (occasion === 'カフェ・お出かけ') {
-    score += (vibes['ガーリー'] || 0.5) * 10 + (vibes['きれいめ'] || 0.5) * 10;
-  } else if (occasion === 'アルバイト') {
-    score += (vibes['カジュアル'] || 0.5) * 12 + (vibes['リラックス'] || 0.5) * 12;
-  }
-
-  if (weather === '雨') {
-    if (['ブラック', 'ネイビー', 'グレー', 'ダーク'].some(c => colorText.includes(c))) score += 14;
-    if (piece.category === 'アウター' || piece.category === 'シューズ') score += 8;
-  } else if (weather === '寒い') {
-    if (piece.category === 'アウター') score += 18;
-    if (['ブラウン', 'ベージュ', 'レッド', 'ブラック', 'ネイビー'].some(c => colorText.includes(c))) score += 8;
-  } else if (weather === '晴れ') {
-    if (bright > 0.55) score += 12;
-  }
-
-  if (tempC !== null) {
-    if (tempC <= 12 && piece.category === 'アウター') score += 12;
-    if (tempC >= 22 && piece.category === 'アウター') score -= 12;
-  }
-
-  // わずかなランダム性で毎回同じ固定解になりすぎないようにする
-  score += Math.random() * 8;
-  return score;
-}
-
-function buildOutfitReasons(outfit, { mood, occasion, weather, tempC }) {
-  const reasons = [];
-  const colors = outfit.map(x => x.effectiveColor).filter(Boolean);
-  const uniqueColors = [...new Set(colors)];
-
-  if (uniqueColors.length > 0) {
-    reasons.push(`画像から抽出した色味（${uniqueColors.slice(0, 3).join('・')}）のトーンを揃えて組んだよ。`);
-  }
-
-  const avgBright = outfit.reduce((acc, x) => acc + (x.visual?.brightness ?? 0.55), 0) / Math.max(1, outfit.length);
-  if (weather === '雨') {
-    reasons.push(`「雨」に合わせて汚れが目立ちにくい色や動きやすいバランスを意識したよ。`);
-  } else if (weather === '寒い' || (tempC !== null && tempC <= 12)) {
-    reasons.push(`${tempC !== null ? `現在の気温（${tempC}°）や` : ''}「寒い」条件に合わせて重ね着・防寒バランスを優先したよ。`);
-  } else if (avgBright >= 0.6) {
-    reasons.push(`画像の明るさを活かして、${weather}の日に映える軽やかな印象にまとめたよ。`);
-  } else {
-    reasons.push(`「${occasion}」と「${mood}」の雰囲気に合うアイテム同士を組み合わせたよ。`);
-  }
-
-  return reasons;
-}
-
-let lastOutfitSignature = '';
 
 // --- Image Feature Extraction + Top-Bottom Setup Types + Smart Outfit AI ---
 const itemVisualCache = new Map();
@@ -687,12 +463,175 @@ $('#wardrobe-video').addEventListener('change',e=>{ const file=e.target.files[0]
 $('#start-camera').addEventListener('click',async()=>{ try{ stopCamera(); cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}); videoEl.srcObject=cameraStream; videoEl.controls=false; await videoEl.play(); $('#capture-start').disabled=false; $('#scan-status').textContent='カメラを起動したよ。クローゼット全体をゆっくり映してね。'; }catch(err){ alert('カメラを起動できませんでした。ブラウザのカメラ許可を確認してね。'); } });
 $('#capture-start').addEventListener('click',()=>{ if(!cameraStream)return; recordedChunks=[]; const mime=['video/webm;codecs=vp9','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t)); mediaRecorder=new MediaRecorder(cameraStream,mime?{mimeType:mime}:undefined); mediaRecorder.ondataavailable=e=>{if(e.data.size)recordedChunks.push(e.data);}; mediaRecorder.onstop=()=>{ const blob=new Blob(recordedChunks,{type:mediaRecorder.mimeType||'video/webm'}); videoEl.srcObject=null; videoEl.src=URL.createObjectURL(blob); videoEl.controls=true; videoEl.load(); $('#extract-frames').disabled=false; $('#scan-status').textContent='録画できたよ！「動画から画像を抽出」を押してね。'; stopCamera(); }; mediaRecorder.start(); $('#capture-start').disabled=true; $('#capture-stop').disabled=false; $('#scan-status').textContent='録画中…クローゼット全体を一定の速さで映してね。'; });
 $('#capture-stop').addEventListener('click',()=>{ if(mediaRecorder?.state==='recording'){mediaRecorder.stop();} $('#capture-stop').disabled=true; $('#capture-start').disabled=false; });
-$('#extract-frames').addEventListener('click',async()=>{ if(!videoEl.src&&!videoEl.srcObject)return; const wasLive=!!videoEl.srcObject; if(wasLive){alert('先に録画を終了してから抽出してね。');return;} const oldTime=videoEl.currentTime; const duration=videoEl.duration; if(!Number.isFinite(duration)||duration<=0){alert('動画を読み込めませんでした。別の動画を選んでね。');return;} extractedFrames=[]; frameGrid.innerHTML=''; $('#extract-frames').disabled=true; const interval=Number($('#frame-interval').value); const times=[]; for(let t=0;t<duration && times.length<40;t+=interval)times.push(t); $('#scan-status').textContent=`動画を解析中… ${times.length}枚の候補画像を作成するよ。`;
- const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
- const seek=(t)=>new Promise((resolve,reject)=>{const done=()=>{videoEl.removeEventListener('seeked',done);resolve();};videoEl.addEventListener('seeked',done,{once:true});videoEl.currentTime=t;setTimeout(()=>{videoEl.removeEventListener('seeked',done);reject(new Error('seek timeout'));},5000);});
- try{ for(let i=0;i<times.length;i++){ await seek(times[i]); const scale=Math.min(1,1000/(videoEl.videoWidth||1000));canvas.width=Math.round(videoEl.videoWidth*scale);canvas.height=Math.round(videoEl.videoHeight*scale);ctx.drawImage(videoEl,0,0,canvas.width,canvas.height); const image=canvas.toDataURL('image/jpeg',0.82); extractedFrames.push({id:crypto.randomUUID(),image,time:times[i],selected:true,name:`クローゼットの服 ${i+1}`,category:'トップス',color:''}); } renderExtractedFrames(); $('#scan-status').textContent=`${extractedFrames.length}枚の画像を抽出したよ。服がはっきり写っている画像を選んでね。`; }catch(err){$('#scan-status').textContent='動画の読み込み中にエラーが発生しました。';}finally{videoEl.currentTime=oldTime;$('#extract-frames').disabled=false;updateFrameCount();}
+function classifyFrameByFeatures(canvas, visual) {
+  const w = canvas.width || 1;
+  const h = canvas.height || 1;
+  const ratio = h / w;
+  const ctx = canvas.getContext('2d');
+  const { data } = ctx.getImageData(0, 0, w, h);
+
+  let topDark = 0, topCount = 0;
+  let midDark = 0, midCount = 0;
+  let botDark = 0, botCount = 0;
+
+  for (let y = 0; y < h; y += 2) {
+    for (let x = 0; x < w; x += 2) {
+      const idx = (y * w + x) * 4;
+      const a = data[idx + 3];
+      if (a < 128) continue;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const isBg = (r > 245 && g > 245 && b > 245) || (r < 12 && g < 12 && b < 12);
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const isContent = !isBg && lum < 235;
+
+      if (y < h * 0.35) {
+        topCount++;
+        if (isContent) topDark++;
+      } else if (y < h * 0.72) {
+        midCount++;
+        if (isContent) midDark++;
+      } else {
+        botCount++;
+        if (isContent) botDark++;
+      }
+    }
+  }
+
+  const topRatio = topCount ? topDark / topCount : 0;
+  const midRatio = midCount ? midDark / midCount : 0;
+  const botRatio = botCount ? botDark / botCount : 0;
+
+  if (botRatio > topRatio + 0.18 && botRatio > midRatio + 0.12 && ratio <= 1.25) {
+    return 'シューズ';
+  }
+  if (ratio >= 1.25 && topRatio > 0.22 && midRatio > 0.25 && botRatio > 0.2) {
+    return 'ワンピース';
+  }
+  if (midRatio > 0.45 && topRatio > 0.35 && (visual?.brightness ?? 0.5) < 0.42) {
+    return 'アウター';
+  }
+  if (botRatio > topRatio + 0.12 && midRatio >= 0.18) {
+    return 'ボトムス';
+  }
+  if (topRatio + midRatio + botRatio < 0.45) {
+    return '小物';
+  }
+  return 'トップス';
+}
+
+$('#extract-frames').addEventListener('click', async () => {
+  if (!videoEl.src && !videoEl.srcObject) return;
+  const wasLive = !!videoEl.srcObject;
+  if (wasLive) {
+    alert('先に録画を終了してから抽出してね。');
+    return;
+  }
+  const oldTime = videoEl.currentTime;
+  const duration = videoEl.duration;
+  if (!Number.isFinite(duration) || duration <= 0) {
+    alert('動画を読み込めませんでした。別の動画を選んでね。');
+    return;
+  }
+
+  extractedFrames = [];
+  frameGrid.innerHTML = '';
+  $('#extract-frames').disabled = true;
+
+  const interval = Number($('#frame-interval').value);
+  const times = [];
+  for (let t = 0; t < duration && times.length < 40; t += interval) {
+    times.push(t);
+  }
+
+  $('#scan-status').textContent = `AIが動画を解析中… ${times.length}枚の候補を自動仕分けしているよ。`;
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const seek = (t) => new Promise((resolve, reject) => {
+    const done = () => {
+      videoEl.removeEventListener('seeked', done);
+      resolve();
+    };
+    videoEl.addEventListener('seeked', done, { once: true });
+    videoEl.currentTime = t;
+    setTimeout(() => {
+      videoEl.removeEventListener('seeked', done);
+      reject(new Error('seek timeout'));
+    }, 5000);
+  });
+
+  try {
+    for (let i = 0; i < times.length; i++) {
+      await seek(times[i]);
+      const scale = Math.min(1, 800 / (videoEl.videoWidth || 800));
+      canvas.width = Math.max(1, Math.round((videoEl.videoWidth || 640) * scale));
+      canvas.height = Math.max(1, Math.round((videoEl.videoHeight || 480) * scale));
+      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+
+      const image = canvas.toDataURL('image/jpeg', 0.82);
+      const visual = await extractVisualFeaturesFromImageSrc(image);
+      const guessedCategory = classifyFrameByFeatures(canvas, visual);
+      const guessedColor = visual.colorLabel || '';
+      const guessedName = guessedColor
+        ? `${guessedColor}の${guessedCategory} ${i + 1}`
+        : `クローゼットの服 ${i + 1}`;
+
+      extractedFrames.push({
+        id: crypto.randomUUID(),
+        image,
+        time: times[i],
+        selected: true,
+        name: guessedName,
+        category: guessedCategory,
+        color: guessedColor
+      });
+    }
+    renderExtractedFrames();
+    $('#scan-status').textContent = `${extractedFrames.length}枚を抽出し、AIでカテゴリーと色を自動仕分けしたよ！確認して登録してね。`;
+  } catch (err) {
+    console.error(err);
+    $('#scan-status').textContent = '動画の読み込み中にエラーが発生しました。';
+  } finally {
+    videoEl.currentTime = oldTime;
+    $('#extract-frames').disabled = false;
+    updateFrameCount();
+  }
 });
-function renderExtractedFrames(){ frameGrid.innerHTML=extractedFrames.map((f,i)=>`<article class="frame-card"><label class="frame-select"><input type="checkbox" data-frame-check="${f.id}" ${f.selected?'checked':''}> 登録する</label><img src="${f.image}" alt="動画から抽出した画像 ${i+1}"><small>${Math.floor(f.time)}秒地点</small><label>アイテム名<input data-frame-name="${f.id}" value="${escapeHTML(f.name)}"></label><label>カテゴリー<select data-frame-category="${f.id}">${['トップス','ボトムス','ワンピース','アウター','シューズ','バッグ','小物'].map(c=>`<option ${c===f.category?'selected':''}>${c}</option>`).join('')}</select></label><label>色<input data-frame-color="${f.id}" value="${escapeHTML(f.color)}" placeholder="例：ブラック"></label></article>`).join(''); frameGrid.querySelectorAll('[data-frame-check]').forEach(el=>el.addEventListener('change',()=>{const f=extractedFrames.find(x=>x.id===el.dataset.frameCheck);f.selected=el.checked;updateFrameCount();})); frameGrid.querySelectorAll('[data-frame-name]').forEach(el=>el.addEventListener('input',()=>{const f=extractedFrames.find(x=>x.id===el.dataset.frameName);f.name=el.value;})); frameGrid.querySelectorAll('[data-frame-category]').forEach(el=>el.addEventListener('change',()=>{const f=extractedFrames.find(x=>x.id===el.dataset.frameCategory);f.category=el.value;})); frameGrid.querySelectorAll('[data-frame-color]').forEach(el=>el.addEventListener('input',()=>{const f=extractedFrames.find(x=>x.id===el.dataset.frameColor);f.color=el.value;})); }
+
+function renderExtractedFrames() {
+  frameGrid.innerHTML = extractedFrames.map((f, i) => `
+    <article class="frame-card">
+      <label class="frame-select">
+        <input type="checkbox" data-frame-check="${f.id}" ${f.selected ? 'checked' : ''}> 登録する
+      </label>
+      <img src="${f.image}" alt="動画から抽出した画像 ${i + 1}">
+      <small>${Math.floor(f.time)}秒地点（AI自動判定：${escapeHTML(f.category)}）</small>
+      <label>アイテム名<input data-frame-name="${f.id}" value="${escapeHTML(f.name)}"></label>
+      <label>カテゴリー<select data-frame-category="${f.id}">${['トップス', 'ボトムス', 'ワンピース', 'アウター', 'シューズ', 'バッグ', '小物'].map(c => `<option ${c === f.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      <label>色<input data-frame-color="${f.id}" value="${escapeHTML(f.color)}" placeholder="例：ブラック"></label>
+    </article>
+  `).join('');
+
+  frameGrid.querySelectorAll('[data-frame-check]').forEach(el => el.addEventListener('change', () => {
+    const f = extractedFrames.find(x => x.id === el.dataset.frameCheck);
+    f.selected = el.checked;
+    updateFrameCount();
+  }));
+  frameGrid.querySelectorAll('[data-frame-name]').forEach(el => el.addEventListener('input', () => {
+    const f = extractedFrames.find(x => x.id === el.dataset.frameName);
+    f.name = el.value;
+  }));
+  frameGrid.querySelectorAll('[data-frame-category]').forEach(el => el.addEventListener('change', () => {
+    const f = extractedFrames.find(x => x.id === el.dataset.frameCategory);
+    f.category = el.value;
+  }));
+  frameGrid.querySelectorAll('[data-frame-color]').forEach(el => el.addEventListener('input', () => {
+    const f = extractedFrames.find(x => x.id === el.dataset.frameColor);
+    f.color = el.value;
+  }));
+}
 $('#register-frames').addEventListener('click',()=>{ const chosen=extractedFrames.filter(f=>f.selected); if(!chosen.length)return; const additions=chosen.map(f=>({id:crypto.randomUUID(),name:f.name.trim()||'名前未設定の服',category:f.category,color:f.color,image:f.image})); items=[...additions,...items];write('closet-ai-items',items);renderCloset();stopCamera();videoDialog.close();alert(`${additions.length}枚をクローゼットに登録したよ！`); });
 videoDialog.addEventListener('close',stopCamera);
 
