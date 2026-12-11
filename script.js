@@ -354,6 +354,7 @@ const uniqueByCategory = (arr) => {
   }
   return out;
 };
+
 let chosen = bestDress
   ? uniqueByCategory([bestDress, outer, shoes, bag])
   : uniqueByCategory([bestTop, bestBottom, outer, shoes, bag]);
