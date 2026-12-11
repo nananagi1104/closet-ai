@@ -83,30 +83,54 @@ function renderExtractedFrames(){ frameGrid.innerHTML=extractedFrames.map((f,i)=
 $('#register-frames').addEventListener('click',()=>{ const chosen=extractedFrames.filter(f=>f.selected); if(!chosen.length)return; const additions=chosen.map(f=>({id:crypto.randomUUID(),name:f.name.trim()||'名前未設定の服',category:f.category,color:f.color,image:f.image})); items=[...additions,...items];write('closet-ai-items',items);renderCloset();stopCamera();videoDialog.close();alert(`${additions.length}枚をクローゼットに登録したよ！`); });
 videoDialog.addEventListener('close',stopCamera);
 
-renderCloset();renderCalendar();renderInspo();
+function getWeatherIcon(code) {
+  if (code >= 1 && code <= 48) return "☁";
+  if (code >= 51 && code <= 67) return "☂";
+  if (code >= 71 && code <= 77) return "❄";
+  if (code >= 80 && code <= 82) return "☂";
+  if (code >= 85 && code <= 86) return "❄";
+  if (code >= 95) return "☂";
+  return "☀";
+}
+
+function getCurrentPositionCoords() {
+  const fallback = { latitude: 35.68, longitude: 139.69, label: "東京" };
+  if (!navigator.geolocation) {
+    return Promise.resolve(fallback);
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        resolve({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          label: "現在地"
+        });
+      },
+      () => resolve(fallback),
+      { timeout: 6000, maximumAge: 600000 }
+    );
+  });
+}
+
 async function updateWeatherPill() {
   const pill = document.querySelector(".weather-pill");
   if (!pill) return;
-  pill.textContent = "取得中...";
+
+  const coords = await getCurrentPositionCoords();
   try {
     const url = "https://api.open-meteo.com/v1/forecast"
-      + "?latitude=35.68&longitude=139.69"
-      + "¤t=temperature_2m,weather_code&timezone=Asia%2FTokyo";
+      + `?latitude=${encodeURIComponent(coords.latitude)}`
+      + `&longitude=${encodeURIComponent(coords.longitude)}`
+      + "&current=temperature_2m,weather_code&timezone=Asia%2FTokyo";
     const res = await fetch(url);
     const data = await res.json();
     const temp = Math.round(data.current.temperature_2m);
-    const code = data.current.weather_code;
-    let icon = "☀";
-    if (code >= 1 && code <= 48) icon = "☁";
-    else if (code >= 51 && code <= 67) icon = "☂";
-    else if (code >= 71 && code <= 77) icon = "❄";
-    else if (code >= 80 && code <= 82) icon = "☂";
-    else if (code >= 85 && code <= 86) icon = "❄";
-    else if (code >= 95) icon = "☂";
-    pill.textContent = `${icon} 東京 ${temp}°`;
+    const icon = getWeatherIcon(data.current.weather_code);
+    pill.textContent = `${icon} ${coords.label} ${temp}°`;
   } catch (e) {
     console.error("天気の取得に失敗しました", e);
-    pill.textContent = "天気取得不可";
+    pill.textContent = coords.label;
   }
 }
 updateWeatherPill();
