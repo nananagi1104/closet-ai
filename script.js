@@ -336,18 +336,8 @@ const pickByCategory = (cat) => {
 const outer = needOuter ? pickByCategory('アウター') : null;
 const shoes = pickByCategory('シューズ');
 const bag = pickByCategory('バッグ');
-  const uniqueByCategory = (arr) => {
-    const seenCats = new Set();
-    const out = [];
-    for (const item of arr) {
-      if (!item || seenCats.has(item.category)) continue;
-      seenCats.add(item.category);
-      out.push(item);
-    }
-    return out;
-  };
 
- const baseList =
+const baseList =
   typeof analyzed !== 'undefined' && Array.isArray(analyzed)
     ? analyzed
     : typeof items !== 'undefined' && Array.isArray(items)
@@ -364,7 +354,6 @@ const uniqueByCategory = (arr) => {
   }
   return out;
 };
-
 let chosen = bestDress
   ? uniqueByCategory([bestDress, outer, shoes, bag])
   : uniqueByCategory([bestTop, bestBottom, outer, shoes, bag]);
