@@ -87,10 +87,11 @@ renderCloset();renderCalendar();renderInspo();
 async function updateWeatherPill() {
   const pill = document.querySelector(".weather-pill");
   if (!pill) return;
+  pill.textContent = "取得中...";
   try {
     const url = "https://api.open-meteo.com/v1/forecast"
       + "?latitude=35.68&longitude=139.69"
-      + "&current=temperature_2m,weather_code&timezone=Asia%2FTokyo";
+      + "¤t=temperature_2m,weather_code&timezone=Asia%2FTokyo";
     const res = await fetch(url);
     const data = await res.json();
     const temp = Math.round(data.current.temperature_2m);
@@ -102,9 +103,10 @@ async function updateWeatherPill() {
     else if (code >= 80 && code <= 82) icon = "☂";
     else if (code >= 85 && code <= 86) icon = "❄";
     else if (code >= 95) icon = "☂";
-    pill.textContent = icon + " 東京 " + temp + "°";
+    pill.textContent = `${icon} 東京 ${temp}°`;
   } catch (e) {
     console.error("天気の取得に失敗しました", e);
+    pill.textContent = "天気取得不可";
   }
 }
 updateWeatherPill();
