@@ -45,15 +45,341 @@ $('#prev-month').addEventListener('click',()=>{calendarDate.setMonth(calendarDat
 function openDay(key){selectedDate=key;const [y,m,d]=key.split('-');$('#selected-day-title').textContent=`${Number(m)}月${Number(d)}日の予定`;$('#day-note').value=plans[key]?.note||'';$('#day-outfit').innerHTML='<option value="">コーデを選択（任意）</option>'+items.map(it=>`<option value="${it.id}">${escapeHTML(it.name)}</option>`).join('');$('#day-outfit').value=plans[key]?.itemId||'';$('#day-dialog').showModal();}
 $('#close-day').addEventListener('click',()=>$('#day-dialog').close());$('#day-form').addEventListener('submit',e=>{e.preventDefault();plans[selectedDate]={note:$('#day-note').value,itemId:$('#day-outfit').value};write('closet-ai-plans',plans);$('#day-dialog').close();renderCalendar();});
 
-$('#generate-outfit').addEventListener('click',()=>{
- const result=$('#outfit-result'); if(!items.length){result.innerHTML='<div class="result-placeholder"><span>＋</span><h2>まずは服を登録しよう</h2><p>My Closetに服を追加すると、コーデを提案できるよ。</p><button class="primary-button" id="go-add-from-ai">アイテムを追加</button></div>';$('#go-add-from-ai').addEventListener('click',()=>{switchView('closet');openAdd();});return;}
- const groups=['トップス','ボトムス','ワンピース','アウター','シューズ','バッグ'];let pool=[...items];
- const pick=(category)=>{const choices=pool.filter(x=>x.category===category);if(!choices.length)return null;const chosen=choices[Math.floor(Math.random()*choices.length)];pool=pool.filter(x=>x.id!==chosen.id);return chosen;};
- const dress=pick('ワンピース'); currentOutfit=dress?[dress,pick('アウター'),pick('シューズ')].filter(Boolean):[pick('トップス'),pick('ボトムス'),pick('アウター'),pick('シューズ')].filter(Boolean);
- if(currentOutfit.length===0)currentOutfit=[items[Math.floor(Math.random()*items.length)]];
- const mood=$('#mood').value,occasion=$('#occasion').value,weather=$('#weather').value;
- result.innerHTML=`<div class="generated-outfit"><p class="eyebrow">YOUR OUTFIT SUGGESTION</p><h2>${escapeHTML(occasion)}におすすめのコーデ</h2><p>${escapeHTML(mood)} ・ ${escapeHTML(weather)}の日に</p><div class="outfit-items">${currentOutfit.map(it=>`<div class="outfit-piece"><img src="${it.image}" alt="${escapeHTML(it.name)}"><strong>${escapeHTML(it.name)}</strong></div>`).join('')}</div><p class="hint">※現在は登録アイテムからランダムに組み合わせるデモ機能です。天気や好みを理解するAI連携は今後追加できます。</p><button class="primary-button save-outfit" id="save-outfit">このコーデをカレンダーに保存</button></div>`;
- $('#save-outfit').addEventListener('click',()=>{const key=dateKey(new Date());plans[key]={note:`コーデ：${currentOutfit.map(x=>x.name).join('・')}`,itemId:currentOutfit[0].id};write('closet-ai-plans',plans);alert('今日のカレンダーにコーデメモを保存したよ！');});
+// --- Image Feature Extraction & Smart Outfit AI ---
+const itemVisualCache = new Map();
+
+function rgbToHsl(r, g, b) {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r:
+        h = (g - b) / d + (g < b ? 6 : 0);
+        break;
+      case g:
+        h = (b - r) / d + 2;
+        break;
+      case b:
+        h = (r - g) / d + 4;
+        break;
+    }
+    h *= 60;
+  }
+  return { h, s, l };
+}
+
+function classifyColorFromHsl(h, s, l) {
+  if (l < 0.16) return 'ブラック';
+  if (l > 0.86 && s < 0.22) return 'ホワイト';
+  if (s < 0.16) return l > 0.52 ? 'ライトグレー' : 'グレー';
+  if (h >= 18 && h < 45 && l < 0.55) return 'ブラウン';
+  if (h >= 35 && h < 65 && l >= 0.55) return 'ベージュ';
+  if (h < 20 || h >= 340) return l > 0.72 ? 'ピンク' : 'レッド';
+  if (h >= 20 && h < 45) return 'オレンジ';
+  if (h >= 45 && h < 70) return 'イエロー';
+  if (h >= 70 && h < 165) return 'グリーン';
+  if (h >= 165 && h < 255) return 'ブルー';
+  return 'パープル';
+}
+
+function extractVisualFeaturesFromImageSrc(src) {
+  return new Promise((resolve) => {
+    const fallback = {
+      colorLabel: '',
+      brightness: 0.55,
+      saturation: 0.25,
+      vibeScores: { カジュアル: 0.6, きれいめ: 0.6, ガーリー: 0.5, 大人っぽく: 0.5, リラックス: 0.6 }
+    };
+    if (!src) return resolve(fallback);
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const size = 36;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+
+        let rSum = 0, gSum = 0, bSum = 0, count = 0;
+        let satSum = 0, brightSum = 0;
+        const colorBuckets = new Map();
+
+        for (let i = 0; i < data.length; i += 4) {
+          const a = data[i + 3];
+          if (a < 128) continue;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          // 白背景の余白が多すぎるピクセルを少し抑える
+          if (r > 246 && g > 246 && b > 246) continue;
+
+          rSum += r;
+          gSum += g;
+          bSum += b;
+          const { h, s, l } = rgbToHsl(r, g, b);
+          satSum += s;
+          brightSum += l;
+          const cName = classifyColorFromHsl(h, s, l);
+          colorBuckets.set(cName, (colorBuckets.get(cName) || 0) + 1);
+          count++;
+        }
+
+        if (count === 0) return resolve(fallback);
+
+        const brightness = brightSum / count;
+        const saturation = satSum / count;
+        let topColor = '';
+        let topCount = 0;
+        for (const [k, v] of colorBuckets.entries()) {
+          if (v > topCount) {
+            topCount = v;
+            topColor = k;
+          }
+        }
+
+        const isDark = brightness < 0.35;
+        const isLight = brightness > 0.68;
+        const isMuted = saturation < 0.28;
+
+        const vibeScores = {
+          きれいめ: (isMuted ? 0.3 : 0.05) + (brightness >= 0.35 && brightness <= 0.8 ? 0.25 : 0.1) + 0.45,
+          大人っぽく: (isDark ? 0.35 : 0.05) + (isMuted ? 0.25 : 0.05) + 0.4,
+          ガーリー: (isLight ? 0.3 : 0.05) + (['ピンク', 'ホワイト', 'ベージュ', 'レッド'].includes(topColor) ? 0.25 : 0.05) + 0.35,
+          カジュアル: (saturation >= 0.18 ? 0.2 : 0.1) + (['ブルー', 'グリーン', 'ホワイト', 'グレー', 'ブラック'].includes(topColor) ? 0.2 : 0.1) + 0.45,
+          リラックス: (isLight || isMuted ? 0.25 : 0.1) + 0.5
+        };
+
+        resolve({
+          colorLabel: topColor,
+          brightness,
+          saturation,
+          vibeScores
+        });
+      } catch {
+        resolve(fallback);
+      }
+    };
+    img.onerror = () => resolve(fallback);
+    img.src = src;
+  });
+}
+
+async function enrichItemsWithVisualFeatures(targetItems) {
+  const enriched = [];
+  for (const item of targetItems) {
+    const cacheKey = `${item.id}_${item.image?.slice(0, 40) || ''}`;
+    let visual = itemVisualCache.get(cacheKey);
+    if (!visual) {
+      visual = await extractVisualFeaturesFromImageSrc(item.image);
+      itemVisualCache.set(cacheKey, visual);
+    }
+    const effectiveColor = (item.color || '').trim() || visual.colorLabel || 'ニュートラル';
+    enriched.push({
+      ...item,
+      effectiveColor,
+      visual
+    });
+  }
+  return enriched;
+}
+
+function parseCurrentTempFromPill() {
+  const text = $('.weather-pill')?.textContent || '';
+  const match = text.match(/(-?\d+)\s*°/);
+  return match ? Number(match[1]) : null;
+}
+
+function scorePiece(piece, { mood, occasion, weather, tempC }) {
+  let score = 50;
+  const v = piece.visual || {};
+  const vibes = v.vibeScores || {};
+  const bright = v.brightness ?? 0.55;
+  const colorText = `${piece.name || ''} ${piece.effectiveColor || ''}`;
+
+  if (mood !== 'おまかせ' && vibes[mood] !== undefined) {
+    score += vibes[mood] * 30;
+  } else {
+    score += 12;
+  }
+
+  if (occasion === 'きれいめ・お仕事' || occasion === 'デート') {
+    score += (vibes['きれいめ'] || 0.5) * 14 + (vibes['大人っぽく'] || 0.5) * 10;
+  } else if (occasion === '大学・通学' || occasion === '友達と遊ぶ') {
+    score += (vibes['カジュアル'] || 0.5) * 14 + (vibes['リラックス'] || 0.5) * 8;
+  } else if (occasion === 'カフェ・お出かけ') {
+    score += (vibes['ガーリー'] || 0.5) * 10 + (vibes['きれいめ'] || 0.5) * 10;
+  } else if (occasion === 'アルバイト') {
+    score += (vibes['カジュアル'] || 0.5) * 12 + (vibes['リラックス'] || 0.5) * 12;
+  }
+
+  if (weather === '雨') {
+    if (['ブラック', 'ネイビー', 'グレー', 'ダーク'].some(c => colorText.includes(c))) score += 14;
+    if (piece.category === 'アウター' || piece.category === 'シューズ') score += 8;
+  } else if (weather === '寒い') {
+    if (piece.category === 'アウター') score += 18;
+    if (['ブラウン', 'ベージュ', 'レッド', 'ブラック', 'ネイビー'].some(c => colorText.includes(c))) score += 8;
+  } else if (weather === '晴れ') {
+    if (bright > 0.55) score += 12;
+  }
+
+  if (tempC !== null) {
+    if (tempC <= 12 && piece.category === 'アウター') score += 12;
+    if (tempC >= 22 && piece.category === 'アウター') score -= 12;
+  }
+
+  // わずかなランダム性で毎回同じ固定解になりすぎないようにする
+  score += Math.random() * 8;
+  return score;
+}
+
+function buildOutfitReasons(outfit, { mood, occasion, weather, tempC }) {
+  const reasons = [];
+  const colors = outfit.map(x => x.effectiveColor).filter(Boolean);
+  const uniqueColors = [...new Set(colors)];
+
+  if (uniqueColors.length > 0) {
+    reasons.push(`画像から抽出した色味（${uniqueColors.slice(0, 3).join('・')}）のトーンを揃えて組んだよ。`);
+  }
+
+  const avgBright = outfit.reduce((acc, x) => acc + (x.visual?.brightness ?? 0.55), 0) / Math.max(1, outfit.length);
+  if (weather === '雨') {
+    reasons.push(`「雨」に合わせて汚れが目立ちにくい色や動きやすいバランスを意識したよ。`);
+  } else if (weather === '寒い' || (tempC !== null && tempC <= 12)) {
+    reasons.push(`${tempC !== null ? `現在の気温（${tempC}°）や` : ''}「寒い」条件に合わせて重ね着・防寒バランスを優先したよ。`);
+  } else if (avgBright >= 0.6) {
+    reasons.push(`画像の明るさを活かして、${weather}の日に映える軽やかな印象にまとめたよ。`);
+  } else {
+    reasons.push(`「${occasion}」と「${mood}」の雰囲気に合うアイテム同士を組み合わせたよ。`);
+  }
+
+  return reasons;
+}
+
+let lastOutfitSignature = '';
+
+$('#generate-outfit').addEventListener('click', async () => {
+  const result = $('#outfit-result');
+  if (!items.length) {
+    result.innerHTML = '<div class="result-placeholder"><span>＋</span><h2>まずは服を登録しよう</h2><p>My Closetに服を追加すると、AIコーデ提案できるよ。</p><button class="primary-button" id="go-add-from-ai">アイテムを追加</button></div>';
+    $('#go-add-from-ai').addEventListener('click', () => {
+      switchView('closet');
+      openAdd();
+    });
+    return;
+  }
+
+  result.innerHTML = '<div class="result-placeholder"><span>✧</span><h2>画像を解析してコーデを組み立て中...</h2><p>色味や明るさ、天気・気分に合わせて選んでいるよ。</p></div>';
+
+  const mood = $('#mood').value;
+  const occasion = $('#occasion').value;
+  const weather = $('#weather').value;
+  const tempC = parseCurrentTempFromPill();
+
+  const analyzed = await enrichItemsWithVisualFeatures(items);
+  const ctx = { mood, occasion, weather, tempC };
+
+  const pickBest = (category, usedIds) => {
+    const candidates = analyzed.filter(x => x.category === category && !usedIds.has(x.id));
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => scorePiece(b, ctx) - scorePiece(a, ctx));
+    // 上位2件から選ぶことでバリエーションを出す
+    const topPool = candidates.slice(0, Math.min(2, candidates.length));
+    return topPool[Math.floor(Math.random() * topPool.length)];
+  };
+
+  let chosen = [];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const used = new Set();
+    const dress = pickBest('ワンピース', used);
+    if (dress) {
+      used.add(dress.id);
+      const outer = (weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.45)
+        ? pickBest('アウター', used)
+        : null;
+      if (outer) used.add(outer.id);
+      const shoes = pickBest('シューズ', used);
+      if (shoes) used.add(shoes.id);
+      const bag = pickBest('バッグ', used);
+      if (bag) used.add(bag.id);
+      chosen = [dress, outer, shoes, bag].filter(Boolean);
+    } else {
+      const top = pickBest('トップス', used);
+      if (top) used.add(top.id);
+      const bottom = pickBest('ボトムス', used);
+      if (bottom) used.add(bottom.id);
+      const outer = (weather === '寒い' || (tempC !== null && tempC <= 14) || Math.random() < 0.4)
+        ? pickBest('アウター', used)
+        : null;
+      if (outer) used.add(outer.id);
+      const shoes = pickBest('シューズ', used);
+      if (shoes) used.add(shoes.id);
+      const bag = pickBest('バッグ', used);
+      if (bag) used.add(bag.id);
+      chosen = [top, bottom, outer, shoes, bag].filter(Boolean);
+    }
+
+    if (chosen.length === 0) {
+      const sortedAll = [...analyzed].sort((a, b) => scorePiece(b, ctx) - scorePiece(a, ctx));
+      chosen = sortedAll.slice(0, Math.min(2, sortedAll.length));
+    }
+
+    const sig = chosen.map(x => x.id).join(',');
+    if (sig !== lastOutfitSignature || analyzed.length <= 2) {
+      lastOutfitSignature = sig;
+      break;
+    }
+  }
+
+  currentOutfit = chosen;
+  const reasons = buildOutfitReasons(currentOutfit, ctx);
+  const tempBadge = tempC !== null ? `（気温 ${tempC}°）` : '';
+
+  result.innerHTML = `
+    <div class="generated-outfit">
+      <p class="eyebrow">AI STYLING SUGGESTION</p>
+      <h2>${escapeHTML(occasion)}におすすめのコーデ</h2>
+      <p>${escapeHTML(mood)} ・ ${escapeHTML(weather)}${escapeHTML(tempBadge)}の日に</p>
+      <div class="outfit-items">
+        ${currentOutfit.map(it => `
+          <div class="outfit-piece">
+            <img src="${it.image}" alt="${escapeHTML(it.name)}">
+            <strong>${escapeHTML(it.name)}</strong>
+            <small style="display:block;opacity:0.72;font-size:11px;">${escapeHTML(it.category)} / 抽出色: ${escapeHTML(it.effectiveColor)}</small>
+          </div>
+        `).join('')}
+      </div>
+      <div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#faf9f7;font-size:12px;line-height:1.6;">
+        <strong>AIのセレクト理由</strong>
+        <ul style="margin:4px 0 0 18px;padding:0;">
+          ${reasons.map(r => `<li>${escapeHTML(r)}</li>`).join('')}
+        </ul>
+      </div>
+      <button class="primary-button save-outfit" id="save-outfit" style="margin-top:14px;">このコーデをカレンダーに保存</button>
+    </div>
+  `;
+
+  $('#save-outfit').addEventListener('click', () => {
+    const key = dateKey(new Date());
+    plans[key] = {
+      note: `コーデ：${currentOutfit.map(x => x.name).join('・')}`,
+      itemId: currentOutfit[0].id
+    };
+    write('closet-ai-plans', plans);
+    alert('今日のカレンダーにコーデメモを保存したよ！');
+  });
 });
 
 function renderInspo(){ $('#inspo-grid').innerHTML=inspirations.map(x=>`<article class="inspo-card"><button class="inspo-delete" data-delete-inspo="${x.id}">×</button><img src="${x.image}" alt="保存したコーデ"></article>`).join('');$('#inspo-empty').classList.toggle('show',!inspirations.length);$$('[data-delete-inspo]').forEach(btn=>btn.addEventListener('click',()=>{inspirations=inspirations.filter(x=>x.id!==btn.dataset.deleteInspo);write('closet-ai-inspo',inspirations);renderInspo();})); }
