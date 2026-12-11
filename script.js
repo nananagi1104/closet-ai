@@ -1194,3 +1194,21 @@ function renderDressupDoll(outfitList = []) {
 
 ensureDressupStageMount();
 applyDollStyle();
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.querySelector('#generate-outfit');
+  if (!btn || btn.dataset.coordiaBound === '1') return;
+  btn.dataset.coordiaBound = '1';
+
+  btn.addEventListener('click', () => {
+    try {
+      if (typeof renderOutfitAI === 'function') {
+        renderOutfitAI();
+      } else if (typeof ensureDressupStageMount === 'function') {
+        ensureDressupStageMount();
+      }
+      console.log('[COORDIA] generate-outfit clicked');
+    } catch (err) {
+      console.error('[COORDIA] generate-outfit error:', err);
+    }
+  });
+});
