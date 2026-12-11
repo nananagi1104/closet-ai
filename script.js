@@ -900,20 +900,181 @@ if (supabaseClient) {
   syncBirthdateInputLock();
   updateAuthUI();
 }
-// --- Virtual Dress-Up Doll ---
+// --- Virtual Dress-Up Doll (Illustrated Garments) ---
 let dollMannequinMode = false;
 const hiddenDollCategories = new Set();
+
+function resolveGarmentPalette(item) {
+  const text = `${item?.name || ''} ${item?.color || ''} ${item?.effectiveColor || ''} ${item?.visual?.colorLabel || ''}`;
+  if (text.includes('ブラック') || text.includes('黒')) {
+    return { fill: '#333136', stroke: '#1f1d22', accent: '#4b4750' };
+  }
+  if (text.includes('ホワイト') || text.includes('白') || text.includes('アイボリー')) {
+    return { fill: '#f6f3ed', stroke: '#cfc7bc', accent: '#e3dcd2' };
+  }
+  if (text.includes('ライトグレー')) {
+    return { fill: '#d6d4d2', stroke: '#a8a5a1', accent: '#bebbb7' };
+  }
+  if (text.includes('グレー') || text.includes('チャコール')) {
+    return { fill: '#6c6a70', stroke: '#4c4a50', accent: '#85828a' };
+  }
+  if (text.includes('ブラウン') || text.includes('茶')) {
+    return { fill: '#7c5843', stroke: '#593d2d', accent: '#997058' };
+  }
+  if (text.includes('ベージュ')) {
+    return { fill: '#dfd0bc', stroke: '#b8a58e', accent: '#cbb8a0' };
+  }
+  if (text.includes('ピンク')) {
+    return { fill: '#f0b8c8', stroke: '#cf8fa2', accent: '#f7ceda' };
+  }
+  if (text.includes('レッド') || text.includes('赤')) {
+    return { fill: '#c95656', stroke: '#9b3b3b', accent: '#de7373' };
+  }
+  if (text.includes('オレンジ')) {
+    return { fill: '#e08a4b', stroke: '#b56730', accent: '#efa46d' };
+  }
+  if (text.includes('イエロー') || text.includes('黄')) {
+    return { fill: '#e6c35c', stroke: '#bfa03d', accent: '#f2d57c' };
+  }
+  if (text.includes('グリーン') || text.includes('緑')) {
+    return { fill: '#6b9478', stroke: '#4b6e56', accent: '#85ad92' };
+  }
+  if (text.includes('ブルー') || text.includes('青') || text.includes('デニム')) {
+    return { fill: '#5d7fa6', stroke: '#3f5c7d', accent: '#7999bd' };
+  }
+  if (text.includes('パープル') || text.includes('紫')) {
+    return { fill: '#8b73a8', stroke: '#665082', accent: '#a48ec0' };
+  }
+  return { fill: '#d8cfc4', stroke: '#aca194', accent: '#e8e1d8' };
+}
+
+function renderGarmentIllustrationSvg(item) {
+  const { fill, stroke, accent } = resolveGarmentPalette(item);
+  const nameText = `${item?.name || ''} ${item?.category || ''}`;
+  const isStripe = nameText.includes('ボーダー') || nameText.includes('ストライプ');
+
+  switch (item?.category) {
+    case 'トップス':
+      return `
+        <svg viewBox="0 0 160 130" width="144" height="116" style="position:absolute;top:84px;left:50%;transform:translateX(-50%);pointer-events:none;z-index:3;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.08));">
+          <path d="M44 18 L18 48 L32 60 L48 40 L48 112 L112 112 L112 40 L128 60 L142 48 L116 18 Q96 28 80 28 Q64 28 44 18 Z" fill="${fill}" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round" />
+          ${isStripe ? `
+            <line x1="48" y1="52" x2="112" y2="52" stroke="${accent}" stroke-width="4" />
+            <line x1="48" y1="70" x2="112" y2="70" stroke="${accent}" stroke-width="4" />
+            <line x1="48" y1="88" x2="112" y2="88" stroke="${accent}" stroke-width="4" />
+          ` : `
+            <path d="M66 24 Q80 36 94 24" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" />
+          `}
+        </svg>
+      `;
+    case 'アウター':
+      return `
+        <svg viewBox="0 0 180 145" width="162" height="130" style="position:absolute;top:76px;left:50%;transform:translateX(-50%);pointer-events:none;z-index:4;filter:drop-shadow(0 5px 10px rgba(0,0,0,0.1));">
+          <path d="M48 16 L16 54 L32 66 L50 42 L44 126 L84 126 L84 32 L96 32 L96 126 L136 126 L130 42 L148 66 L164 54 L132 16 Q106 24 90 24 Q74 24 48 16 Z" fill="${fill}" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round" />
+          <line x1="90" y1="26" x2="90" y2="126" stroke="${stroke}" stroke-width="2" stroke-dasharray="4 3" />
+        </svg>
+      `;
+    case 'ワンピース':
+      return `
+        <svg viewBox="0 0 170 215" width="152" height="192" style="position:absolute;top:84px;left:50%;transform:translateX(-50%);pointer-events:none;z-index:3;filter:drop-shadow(0 5px 10px rgba(0,0,0,0.09));">
+          <path d="M52 16 L26 46 L40 58 L56 38 L52 96 L30 194 L140 194 L118 96 L114 38 L130 58 L144 46 L118 16 Q100 26 85 26 Q70 26 52 16 Z" fill="${fill}" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round" />
+          <rect x="52" y="92" width="66" height="8" rx="4" fill="${accent}" opacity="0.85" />
+        </svg>
+      `;
+    case 'ボトムス':
+      return `
+        <svg viewBox="0 0 160 140" width="144" height="126" style="position:absolute;top:172px;left:50%;transform:translateX(-50%);pointer-events:none;z-index:2;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.08));">
+          <path d="M44 10 L116 10 L124 126 L88 126 L80 54 L72 126 L36 126 Z" fill="${fill}" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round" />
+          <line x1="44" y1="22" x2="116" y2="22" stroke="${stroke}" stroke-width="2" />
+          <line x1="80" y1="22" x2="80" y2="54" stroke="${stroke}" stroke-width="2" />
+        </svg>
+      `;
+    case 'シューズ':
+      return `
+        <svg viewBox="0 0 160 60" width="144" height="54" style="position:absolute;bottom:22px;left:50%;transform:translateX(-50%);pointer-events:none;z-index:2;">
+          <ellipse cx="46" cy="30" rx="24" ry="12" fill="${fill}" stroke="${stroke}" stroke-width="2.2" />
+          <ellipse cx="114" cy="30" rx="24" ry="12" fill="${fill}" stroke="${stroke}" stroke-width="2.2" />
+        </svg>
+      `;
+    case 'バッグ':
+      return `
+        <svg viewBox="0 0 90 90" width="76" height="76" style="position:absolute;top:134px;right:16px;pointer-events:none;z-index:5;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.1));">
+          <path d="M28 34 Q45 8 62 34" fill="none" stroke="${stroke}" stroke-width="3" stroke-linecap="round" />
+          <rect x="20" y="34" width="50" height="40" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="2.4" />
+          <rect x="37" y="46" width="16" height="10" rx="3" fill="${accent}" />
+        </svg>
+      `;
+    default:
+      return `
+        <svg viewBox="0 0 80 80" width="64" height="64" style="position:absolute;top:104px;left:16px;pointer-events:none;z-index:3;">
+          <circle cx="40" cy="40" r="22" fill="${fill}" stroke="${stroke}" stroke-width="2.4" />
+        </svg>
+      `;
+  }
+}
+
+function ensureDressupStageMount() {
+  if ($('#dressup-stage')) return;
+  const host = $('#doll-mount') || $('#outfit-result')?.parentElement || $('#view-look');
+  if (!host) return;
+
+  const aside = document.createElement('aside');
+  aside.className = 'dressup-stage';
+  aside.id = 'dressup-stage';
+  aside.style.cssText = 'margin-top:16px;padding:16px;border:1px solid #e5e2dc;border-radius:16px;background:#fff;display:flex;flex-direction:column;gap:12px;';
+  aside.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div>
+        <p class="eyebrow" style="margin:0;">VIRTUAL DOLL</p>
+        <h2 style="margin:2px 0 0;font-size:16px;">着せ替えドールプレビュー</h2>
+      </div>
+      <button type="button" class="secondary-button" id="toggle-doll-style" style="padding:6px 10px;font-size:12px;white-space:nowrap;flex-shrink:0;">ドール切替</button>
+    </div>
+    <div id="doll-canvas" style="position:relative;width:100%;min-height:345px;border-radius:14px;background:linear-gradient(180deg,#faf7f2 0%,#efeae2 100%);overflow:hidden;display:flex;align-items:center;justify-content:center;">
+      <div style="position:absolute;bottom:18px;left:50%;transform:translateX(-50%);width:154px;height:28px;border-radius:50%;background:rgba(198,184,168,0.45);"></div>
+      <svg id="base-doll-svg" viewBox="0 0 220 340" width="205" height="315" aria-label="着せ替えドール" style="position:relative;z-index:1;">
+        <path d="M78 40 Q110 14 142 40 L148 98 Q110 106 72 98 Z" fill="#6b5344" />
+        <rect x="102" y="76" width="16" height="18" rx="6" fill="#f1d8c6" />
+        <circle cx="110" cy="54" r="24" fill="#f5decb" />
+        <path d="M86 50 Q98 30 112 44 Q124 30 134 50 Q122 44 110 47 Q96 44 86 50 Z" fill="#6b5344" />
+        <circle cx="101" cy="56" r="2.7" fill="#3a2e28" />
+        <circle cx="119" cy="56" r="2.7" fill="#3a2e28" />
+        <ellipse cx="95" cy="62" rx="4.6" ry="2.6" fill="#f4b6b6" opacity="0.7" />
+        <ellipse cx="125" cy="62" rx="4.6" ry="2.6" fill="#f4b6b6" opacity="0.7" />
+        <path d="M106 64 Q110 68 114 64" stroke="#6d4c41" stroke-width="1.8" fill="none" stroke-linecap="round" />
+        <path id="doll-torso" d="M76 96 Q110 88 144 96 L152 178 Q110 186 68 178 Z" fill="#e8dfd5" />
+        <path d="M74 100 L48 168 L62 174 L84 116 Z" fill="#f5decb" />
+        <path d="M146 100 L172 168 L158 174 L136 116 Z" fill="#f5decb" />
+        <path id="doll-legs-l" d="M76 178 L70 296 L94 296 L104 184 Z" fill="#dfd5ca" />
+        <path id="doll-legs-r" d="M144 178 L150 296 L126 296 L116 184 Z" fill="#dfd5ca" />
+        <ellipse cx="80" cy="304" rx="18" ry="8" fill="#cfc3b6" />
+        <ellipse cx="140" cy="304" rx="18" ry="8" fill="#cfc3b6" />
+      </svg>
+      <div id="doll-layers" style="position:absolute;inset:0;pointer-events:none;z-index:2;"></div>
+      <div id="doll-callouts" style="position:absolute;inset:8px;pointer-events:none;z-index:3;display:flex;flex-direction:column;justify-content:space-between;"></div>
+    </div>
+    <div id="doll-layer-toggles" style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;"></div>
+    <p class="hint" id="doll-hint" style="margin:0;">「コーデを提案して」を押すと、抽出した服をイラスト化してドールに着せるよ。</p>
+  `;
+  host.appendChild(aside);
+
+  $('#toggle-doll-style')?.addEventListener('click', () => {
+    dollMannequinMode = !dollMannequinMode;
+    applyDollStyle();
+  });
+}
 
 function applyDollStyle() {
   const torso = $('#doll-torso');
   const legL = $('#doll-legs-l');
   const legR = $('#doll-legs-r');
   const btn = $('#toggle-doll-style');
+  if (!torso || !legL || !legR) return;
+
   if (btn) {
     btn.style.whiteSpace = 'nowrap';
     btn.style.flexShrink = '0';
   }
-  if (!torso || !legL || !legR) return;
 
   if (dollMannequinMode) {
     torso.setAttribute('fill', '#c9c2b8');
@@ -928,78 +1089,10 @@ function applyDollStyle() {
   }
 }
 
-$('#toggle-doll-style')?.addEventListener('click', () => {
-  dollMannequinMode = !dollMannequinMode;
-  applyDollStyle();
-});
-
-function getLayerSlotStyle(category, index) {
-  switch (category) {
-    case 'アウター':
-      return {
-        top: '76px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        width: '124px',
-        height: '112px',
-        zIndex: 4
-      };
-    case 'トップス':
-      return {
-        top: '90px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        width: '104px',
-        height: '92px',
-        zIndex: 3
-      };
-    case 'ワンピース':
-      return {
-        top: '92px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        width: '112px',
-        height: '164px',
-        zIndex: 3
-      };
-    case 'ボトムス':
-      return {
-        top: '176px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        width: '110px',
-        height: '108px',
-        zIndex: 2
-      };
-    case 'バッグ':
-      return {
-        top: '136px',
-        right: '14px',
-        width: '62px',
-        height: '62px',
-        zIndex: 5
-      };
-    case 'シューズ':
-      return {
-        bottom: '22px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        width: '118px',
-        height: '48px',
-        zIndex: 2
-      };
-    default:
-      return {
-        top: `${96 + index * 34}px`,
-        left: '14px',
-        width: '58px',
-        height: '58px',
-        zIndex: 3
-      };
-  }
-}
-
 function renderDressupDoll(outfitList = []) {
+  ensureDressupStageMount();
+  applyDollStyle();
+
   const layersEl = $('#doll-layers');
   const calloutsEl = $('#doll-callouts');
   const togglesEl = $('#doll-layer-toggles');
@@ -1012,68 +1105,27 @@ function renderDressupDoll(outfitList = []) {
 
   if (!list.length) {
     if (togglesEl) togglesEl.innerHTML = '';
-    if (hintEl) hintEl.textContent = '「コーデを提案して」を押すと、AIが選んだ服をドールにパッと着せるよ。';
+    if (hintEl) hintEl.textContent = '「コーデを提案して」を押すと、抽出した服をイラスト化してドールに着せるよ。';
     return;
   }
 
   const visibleItems = list.filter(item => !hiddenDollCategories.has(item.category));
-
-  visibleItems.forEach((item, idx) => {
-    const slot = getLayerSlotStyle(item.category, idx);
-    const card = document.createElement('div');
-    card.title = `${item.category}：${item.name}`;
-    card.style.position = 'absolute';
-    card.style.borderRadius = '12px';
-    card.style.overflow = 'hidden';
-    card.style.border = '2px solid rgba(255,255,255,0.95)';
-    card.style.boxShadow = '0 6px 14px rgba(0,0,0,0.12)';
-    card.style.background = '#fff';
-    card.style.transition = 'transform 0.2s ease, opacity 0.2s ease';
-
-    Object.assign(card.style, slot);
-
-    const img = document.createElement('img');
-    img.src = item.image;
-    img.alt = item.name;
-    img.style.width = '100%';
-    img.style.height = '100%';
-    img.style.objectFit = 'cover';
-    img.style.display = 'block';
-
-    const tag = document.createElement('span');
-    tag.textContent = item.category;
-    tag.style.position = 'absolute';
-    tag.style.bottom = '2px';
-    tag.style.left = '2px';
-    tag.style.padding = '1px 5px';
-    tag.style.borderRadius = '6px';
-    tag.style.fontSize = '9px';
-    tag.style.background = 'rgba(24,24,24,0.72)';
-    tag.style.color = '#fff';
-
-    card.appendChild(img);
-    card.appendChild(tag);
-    layersEl.appendChild(card);
-  });
+  layersEl.innerHTML = visibleItems.map(item => renderGarmentIllustrationSvg(item)).join('');
 
   if (calloutsEl) {
     const topPiece = visibleItems.find(x => x.category === 'トップス' || x.category === 'ワンピース' || x.category === 'アウター');
     const botPiece = visibleItems.find(x => x.category === 'ボトムス' || x.category === 'シューズ');
 
     const topRow = document.createElement('div');
-    topRow.style.display = 'flex';
-    topRow.style.justifyContent = 'flex-start';
-    topRow.style.marginTop = '82px';
+    topRow.style.cssText = 'display:flex;justify-content:flex-start;margin-top:86px;';
     if (topPiece) {
-      topRow.innerHTML = `<div style="max-width:110px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.92);border:1px solid #e5dfd5;box-shadow:0 2px 8px rgba(0,0,0,0.05);font-size:10px;line-height:1.35;"><strong>${escapeHTML(topPiece.category)}</strong><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(topPiece.name)}</div></div>`;
+      topRow.innerHTML = `<div style="max-width:108px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.94);border:1px solid #e5dfd5;font-size:10px;line-height:1.35;"><strong>${escapeHTML(topPiece.category)}</strong><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(topPiece.name)}</div></div>`;
     }
 
     const botRow = document.createElement('div');
-    botRow.style.display = 'flex';
-    botRow.style.justifyContent = 'flex-start';
-    botRow.style.marginBottom = '44px';
+    botRow.style.cssText = 'display:flex;justify-content:flex-start;margin-bottom:44px;';
     if (botPiece) {
-      botRow.innerHTML = `<div style="max-width:110px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.92);border:1px solid #e5dfd5;box-shadow:0 2px 8px rgba(0,0,0,0.05);font-size:10px;line-height:1.35;"><strong>${escapeHTML(botPiece.category)}</strong><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(botPiece.name)}</div></div>`;
+      botRow.innerHTML = `<div style="max-width:108px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.94);border:1px solid #e5dfd5;font-size:10px;line-height:1.35;"><strong>${escapeHTML(botPiece.category)}</strong><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(botPiece.name)}</div></div>`;
     }
 
     calloutsEl.appendChild(topRow);
@@ -1089,19 +1141,17 @@ function renderDressupDoll(outfitList = []) {
     togglesEl.querySelectorAll('[data-doll-toggle]').forEach(btn => {
       btn.addEventListener('click', () => {
         const cat = btn.dataset.dollToggle;
-        if (hiddenDollCategories.has(cat)) {
-          hiddenDollCategories.delete(cat);
-        } else {
-          hiddenDollCategories.add(cat);
-        }
+        if (hiddenDollCategories.has(cat)) hiddenDollCategories.delete(cat);
+        else hiddenDollCategories.add(cat);
         renderDressupDoll(currentOutfit);
       });
     });
   }
 
   if (hintEl) {
-    hintEl.textContent = '✓ボタンを押すとアイテムの着脱を切り替えられるよ。';
+    hintEl.textContent = '✓ボタンを押すとイラスト服の着脱を切り替えられるよ。';
   }
 }
 
+ensureDressupStageMount();
 applyDollStyle();
