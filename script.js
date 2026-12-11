@@ -347,12 +347,30 @@ const bag = pickByCategory('バッグ');
     return out;
   };
 
- let chosen = bestDress
-  ? [bestDress, outer, shoes, bag].filter(Boolean)
-  : [bestTop, bestBottom, outer, shoes, bag].filter(Boolean);
+ const baseList =
+  typeof analyzed !== 'undefined' && Array.isArray(analyzed)
+    ? analyzed
+    : typeof items !== 'undefined' && Array.isArray(items)
+    ? items
+    : [];
+
+const uniqueByCategory = (arr) => {
+  const seenCats = new Set();
+  const out = [];
+  for (const item of arr) {
+    if (!item || seenCats.has(item.category)) continue;
+    seenCats.add(item.category);
+    out.push(item);
+  }
+  return out;
+};
+
+let chosen = bestDress
+  ? uniqueByCategory([bestDress, outer, shoes, bag])
+  : uniqueByCategory([bestTop, bestBottom, outer, shoes, bag]);
 
 if (chosen.length === 0) {
-  chosen = [...analyzed].sort((a, b) => scoreAccessory(b, ctx) - scoreAccessory(a, ctx)).slice(0, Math.min(2, analyzed.length));
+  chosen = uniqueByCategory(baseList).slice(0, 1);
 }
   }
 function renderInspo(){ $('#inspo-grid').innerHTML=inspirations.map(x=>`<article class="inspo-card"><button class="inspo-delete" data-delete-inspo="${x.id}">×</button><img src="${x.image}" alt="保存したコーデ"></article>`).join('');$('#inspo-empty').classList.toggle('show',!inspirations.length);$$('[data-delete-inspo]').forEach(btn=>btn.addEventListener('click',()=>{inspirations=inspirations.filter(x=>x.id!==btn.dataset.deleteInspo);write('closet-ai-inspo',inspirations);renderInspo();})); }
